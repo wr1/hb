@@ -39,6 +39,10 @@ void save_session(const StatePaths& paths, const Session& session);
 /// Mark a registered session done (used by the launcher wrapper on exit).
 void finish_session(const StatePaths& paths, const std::string& harness, const std::string& id);
 
+/// Quit a running session through its herdr terminal and mark it done.
+/// Returns false and fills `error` when the session has no managed terminal or the kill fails.
+bool quit_session(const StatePaths& paths, const Session& session, std::string& error);
+
 /// Minimal opencode HTTP API helpers (backed by the running opencode service).
 bool opencode_create_session(const std::string& title, const std::filesystem::path& dir,
                              std::string& id_out, std::string& error);

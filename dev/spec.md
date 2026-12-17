@@ -23,3 +23,7 @@ allow starting sessions through hb, have a shorthand for e.g. opencode sessions 
 same with pi grok claude codex 
 
 
+# opencode profiles
+- p ds 41 flash, b ds 41 flash
+- p minimax m4, b ds 41 flash
+- p glm 5.4 , b glm 5.3 flash

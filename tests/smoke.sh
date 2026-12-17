@@ -4,6 +4,7 @@ set -euo pipefail
 BIN=${BIN:-build/hb}
 if [[ "$BIN" != /* ]]; then BIN="$(pwd)/$BIN"; fi
 if [[ ! -x "$BIN" ]]; then echo "missing binary: $BIN" >&2; exit 1; fi
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 tmp=$(mktemp -d)
 unset COLUMNS
@@ -327,6 +328,30 @@ dry_pi_setup=$(HB_CONFIG="$tmp/setups.toml" HB_STATE_DIR="$tmp/dry-state" HB_OPE
 [[ "$dry_pi_setup" == *"session: pi p1"* && "$dry_pi_setup" == *"name: override"* &&
    "$dry_pi_setup" == *"--model qwen4/qwen4-35b"* && "$dry_pi_setup" == *"--models flash/qwen3.8,qwen4/qwen4-35b"* ]] ||
   fail "pi setup expansion wrong: $dry_pi_setup"
+
+# --- bundled opencode profiles in examples/config.toml
+examples_config="$repo_root/examples/config.toml"
+for profile in oc-ds41 oc-mm4 oc-glm54; do
+  dry_profile=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
+                HB_OPENCODE_SERVICE_JSON=none "$BIN" "$profile" --dry-run)
+  [[ "$dry_profile" == *"session: opencode o1"* && "$dry_profile" == *"OPENCODE_CONFIG_CONTENT="* ]] ||
+    fail "bundled profile $profile dry-run wrong: $dry_profile"
+done
+dry_ds41=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
+           HB_OPENCODE_SERVICE_JSON=none "$BIN" oc-ds41 --dry-run)
+[[ "$dry_ds41" == *'"plan":{"model":"opencode-go/deepseek-v4.1-flash"}'* &&
+   "$dry_ds41" == *'"build":{"model":"opencode-go/deepseek-v4.1-flash"}'* ]] ||
+  fail "oc-ds41 models wrong: $dry_ds41"
+dry_mm4=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
+          HB_OPENCODE_SERVICE_JSON=none "$BIN" oc-mm4 --dry-run)
+[[ "$dry_mm4" == *'"plan":{"model":"opencode-go/minimax-m4"}'* &&
+   "$dry_mm4" == *'"build":{"model":"opencode-go/deepseek-v4.1-flash"}'* ]] ||
+  fail "oc-mm4 models wrong: $dry_mm4"
+dry_glm54=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
+            HB_OPENCODE_SERVICE_JSON=none "$BIN" oc-glm54 --dry-run)
+[[ "$dry_glm54" == *'"plan":{"model":"opencode-go/glm-5.4"}'* &&
+   "$dry_glm54" == *'"build":{"model":"opencode-go/glm-5.3-flash"}'* ]] ||
+  fail "oc-glm54 models wrong: $dry_glm54"
 if HB_CONFIG="$tmp/setups.toml" "$BIN" start nope --dry-run >"$tmp/o" 2>"$tmp/e"; then
   fail "unknown setup should fail"
 fi
@@ -374,6 +399,9 @@ case "$1" in
   get)
     cat "$FAKE_HERDR_DIR/$2.json"
     ;;
+  kill)
+    printf '{"ok":true}\n'
+    ;;
   *)
     exit 2
     ;;
@@ -416,6 +444,28 @@ grep -q '"transport":"herdr-put"' "$tmp/start-state/inbox/pi-p1.jsonl" || fail "
 HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none "$BIN" __finish pi p1
 pi_bar_done=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none "$BIN" bar --dir "$tmp/repo" --no-color)
 [[ "$pi_bar_done" == *"| pi / ✓ p1"* ]] || fail "pi session not done in bar: $pi_bar_done"
+
+# --- hb list + hb quit <name>
+cd "$tmp/repo"
+: > "$FAKE_HERDR_LOG"
+out=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none PATH="$fake_path" \
+      "$BIN" pi p=flash/qwen3.8 b=qwen4/qwen4-35b --name quit-me)
+[[ "$out" == *"started pi p2"* ]] || fail "second pi start failed: $out"
+listed=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none PATH="$fake_path" "$BIN" list)
+echo "list: $listed"
+[[ "$listed" == *"HARNESS"* && "$listed" == *"quit-me"* && "$listed" == *"p2"* ]] ||
+  fail "hb list missing started pi session: $listed"
+out=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none PATH="$fake_path" "$BIN" quit quit-me)
+[[ "$out" == *"quit pi p2"* && "$out" == *"quit-me"* ]] || fail "hb quit output wrong: $out"
+grep -q -- "kill --json t999" "$FAKE_HERDR_LOG" || fail "herdr kill not called: $(cat "$FAKE_HERDR_LOG")"
+sess=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none "$BIN" sessions)
+[[ "$sess" == *"quit-me"* && "$sess" == *"done"* ]] || fail "quit session not marked done: $sess"
+out=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none PATH="$fake_path" "$BIN" quit p2)
+[[ "$out" == *"quit pi p2"* ]] || fail "hb quit by id failed: $out"
+if HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none PATH="$fake_path" "$BIN" quit nope >"$tmp/o" 2>"$tmp/e"; then
+  fail "unknown quit target should fail"
+fi
+grep -q "no session named 'nope'" "$tmp/e" || fail "bad unknown quit error: $(cat "$tmp/e")"
 
 # --- herdr discovery of live claude/grok sessions (foreground cwd decides the directory)
 mkdir -p "$tmp/herdr_fake"
@@ -549,6 +599,8 @@ PY
 "$BIN" --help >/dev/null
 "$BIN" -j | grep -q '"name": "file"' || fail "-j missing file command"
 "$BIN" -j | grep -q '"name": "msg"' || fail "-j missing msg command"
+"$BIN" -j | grep -q '"name": "list"' || fail "-j missing list command"
+"$BIN" -j | grep -q '"name": "quit"' || fail "-j missing quit command"
 "$BIN" -j | grep -q '"name": "opencode"' || fail "-j missing start harnesses"
 "$BIN" sessions | grep -q "opencode" || fail "sessions listing missing harness"
 

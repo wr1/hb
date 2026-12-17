@@ -58,6 +58,9 @@ hb o1.p file src/status_bar.cpp
 hb o1.p msg "check the narrow bar layout"
 
 hb sessions                # list registered sessions
+hb list                    # short alias for sessions (id + display name for quit)
+hb quit o1                 # quit a session by id or display name
+hb quit "fast oc"          # quit a session started from a setup by its label
 hb -h                      # treeparsepp help tree
 hb -j                      # machine-readable CLI schema
 ```
@@ -81,6 +84,22 @@ harness = "opencode"
 planner = "opencode-go/glm-5.4"
 builder = "opencode-go/claude-sonnet-5"
 label = "fast oc"
+
+# opencode profiles (also in examples/config.toml)
+[setups.oc-ds41]        # hb oc-ds41
+harness = "opencode"
+planner = "opencode-go/deepseek-v4.1-flash"
+builder = "opencode-go/deepseek-v4.1-flash"
+
+[setups.oc-mm4]         # hb oc-mm4
+harness = "opencode"
+planner = "opencode-go/minimax-m4"
+builder = "opencode-go/deepseek-v4.1-flash"
+
+[setups.oc-glm54]       # hb oc-glm54
+harness = "opencode"
+planner = "opencode-go/glm-5.4"
+builder = "opencode-go/glm-5.3-flash"
 
 [pi-local]
 harness = "pi"          # quoted or bare values, aliases oc/pi/gk/cl/cx work
@@ -144,6 +163,15 @@ Options for every harness: `--planner/-p`, `--builder/-b`, `--name/-n`,
 `--foreground/--fg` (skip herdr and run in this terminal). Harness aliases: `oc`
 (opencode), `pi`, `gk` (grok), `cl` (claude), `cx` (codex). Explicit
 `hb start <harness> …` works too.
+
+### Listing and quitting sessions
+
+`hb list` (same output as `hb sessions`) shows each session's harness, id,
+status, label and models. `hb quit <name>` ends a running session through its
+herdr terminal and marks it done. `<name>` can be a session id (`o1`), a display
+name/label (`--name` or setup label), `harness/id`, or a configured setup name.
+Sessions started outside herdr (no managed terminal) report an error and must be
+quit in their harness.
 
 How each harness gets the models:
 

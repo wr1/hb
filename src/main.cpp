@@ -39,6 +39,10 @@ struct StartArgs {
     bool foreground;
 };
 
+struct QuitArgs {
+    std::string name;
+};
+
 const hb::Session& resolve_target(const std::vector<hb::Session>& sessions, const std::string& target,
                                    std::string& role_out) {
     auto [id, role] = hb::parse_target(target);
@@ -115,6 +119,71 @@ void cmd_sessions() {
     }
 }
 
+const hb::Session& resolve_quit_session(const std::vector<hb::Session>& sessions, const std::string& raw) {
+    std::string query = hb::trim(raw);
+    if (query.empty()) throw std::invalid_argument("session name is empty");
+    auto matches = [&](auto predicate) {
+        std::vector<const hb::Session*> out;
+        for (const auto& s : sessions) {
+            if (predicate(s)) out.push_back(&s);
+        }
+        return out;
+    };
+    auto require_one = [&](std::vector<const hb::Session*> found) -> const hb::Session* {
+        if (found.empty()) return nullptr;
+        if (found.size() == 1) return found.front();
+        std::string ids;
+        for (const auto* s : found) {
+            if (!ids.empty()) ids += ", ";
+            ids += s->harness + "/" + s->id;
+        }
+        throw std::invalid_argument("session name '" + query + "' is ambiguous (" + ids + "); use a session id");
+    };
+    if (auto* s = require_one(matches([&](const hb::Session& x) { return x.id == query; }))) return *s;
+    if (auto* s = require_one(matches([&](const hb::Session& x) { return x.label == query; }))) return *s;
+    if (auto* s = require_one(matches([&](const hb::Session& x) { return x.external_id == query; }))) return *s;
+    if (auto slash = query.rfind('/'); slash != std::string::npos) {
+        std::string harness = query.substr(0, slash);
+        std::string id = query.substr(slash + 1);
+        if (auto* s = require_one(matches([&](const hb::Session& x) {
+                return x.harness == harness && x.id == id;
+            })))
+            return *s;
+    }
+    if (auto dot = query.rfind('.'); dot != std::string::npos && dot > 0 &&
+        (query.substr(dot + 1) == "p" || query.substr(dot + 1) == "b")) {
+        std::string id = query.substr(0, dot);
+        if (auto* s = require_one(matches([&](const hb::Session& x) { return x.id == id; }))) return *s;
+    }
+    // Setup/profile name: quit the session started with that setup's display name.
+    try {
+        auto config = hb::load_config();
+        if (const hb::Setup* setup = hb::find_setup(config, query)) {
+            std::string label = !setup->label.empty() ? setup->label : setup->name;
+            if (auto* s = require_one(matches([&](const hb::Session& x) {
+                    return x.label == label && x.harness == setup->harness;
+                })))
+                return *s;
+        }
+    } catch (const std::exception&) {
+        // A broken config should not block quitting an explicit session id/name.
+    }
+    throw std::invalid_argument("no session named '" + query + "' (list sessions with: hb list)");
+}
+
+void cmd_quit(const std::string& name) {
+    auto paths = hb::state_paths();
+    auto sessions = hb::load_sessions(paths);
+    const auto& session = resolve_quit_session(sessions, name);
+    std::string error;
+    if (!hb::quit_session(paths, session, error)) {
+        throw std::runtime_error(error.empty() ? "could not quit session '" + name + "'" : error);
+    }
+    std::cout << "\xe2\x9c\x93 quit " << session.harness << ' ' << session.id;
+    if (!session.label.empty()) std::cout << " \xc2\xb7 " << session.label;
+    std::cout << '\n';
+}
+
 void cmd_setups() {
     auto config = hb::load_config();
     if (config.setups.empty()) {
@@ -155,6 +224,9 @@ std::vector<std::string> setup_start_args(const hb::Setup& setup, const std::vec
     if (!setup.label.empty()) {
         out.push_back("--name");
         out.push_back(setup.label);
+    } else if (!setup.name.empty()) {
+        out.push_back("--name");
+        out.push_back(setup.name);
     }
     out.insert(out.end(), rest.begin(), rest.end());
     return out;
@@ -225,9 +297,9 @@ std::vector<tp::option> start_option_defs() {
 }
 
 bool reserved_setup_name(const std::string& name) {
-    static const char* reserved[] = {"bar",   "start", "send",   "sessions", "setups", "help",
-                                     "opencode", "oc", "pi",   "grok",     "gk",     "claude",
-                                     "cl",    "codex", "cx"};
+    static const char* reserved[] = {"bar",   "start", "send",   "sessions", "list", "quit",
+                                     "setups", "help", "opencode", "oc",     "pi",   "grok",
+                                     "gk",    "claude", "cl",   "codex",    "cx"};
     for (const char* r : reserved) {
         if (name == r) return true;
     }
@@ -294,10 +366,25 @@ tp::cli make_cli() {
     });
 
     cli.commands.push_back({
+        .name = "list",
+        .help = "List harness sessions that can be targeted or quit.",
+        .callback = tp::bind([] { cmd_sessions(); }),
+        .sort_key = 4,
+    });
+
+    cli.commands.push_back({
+        .name = "quit",
+        .help = "Quit a running session by session id or display name.",
+        .callback = tp::bind([](const QuitArgs& args) { cmd_quit(args.name); }),
+        .arguments = {{.name = "name", .help = "Session id or name from hb list"}},
+        .sort_key = 5,
+    });
+
+    cli.commands.push_back({
         .name = "setups",
         .help = "List harness+planner+builder setups from the config file.",
         .callback = tp::bind([] { cmd_setups(); }),
-        .sort_key = 4,
+        .sort_key = 6,
     });
 
     // Surface configured setups as selectable entries in help (and -j).
@@ -390,8 +477,9 @@ int main(int argc, char** argv) {
                 args.insert(args.begin(), "start");
                 args[1] = canonical;
             }
-        } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "setups" &&
-                   !args[0].empty() && args[0][0] != '-' && args[0].find('.') == std::string::npos) {
+        } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "list" &&
+                   args[0] != "quit" && args[0] != "setups" && !args[0].empty() && args[0][0] != '-' &&
+                   args[0].find('.') == std::string::npos) {
             // Setup-name shorthand: `hb <setup> [options]`.
             auto config = hb::load_config();
             if (const hb::Setup* setup = hb::find_setup(config, args[0])) {
@@ -400,15 +488,15 @@ int main(int argc, char** argv) {
             } else {
                 args.insert(args.begin(), "send");
             }
-        } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "setups" &&
-                   !args[0].empty() && args[0][0] != '-') {
+        } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "list" &&
+                   args[0] != "quit" && args[0] != "setups" && !args[0].empty() && args[0][0] != '-') {
             // Session target shorthand: `hb o1.p file f` == `hb send o1.p file f`.
             args.insert(args.begin(), "send");
         }
 
         bool is_root_command = args[0] == "bar" || args[0] == "send" || args[0] == "sessions" ||
-                               args[0] == "setups" || args[0] == "start" ||
-                               (!args[0].empty() && args[0][0] == '-');
+                               args[0] == "list" || args[0] == "quit" || args[0] == "setups" ||
+                               args[0] == "start" || (!args[0].empty() && args[0][0] == '-');
         if (!is_root_command) args.insert(args.begin(), "send");
 
         tp::cli cli = make_cli();

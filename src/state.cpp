@@ -819,6 +819,27 @@ void finish_session(const StatePaths& paths, const std::string& harness, const s
     }
 }
 
+bool quit_session(const StatePaths& paths, const Session& session, std::string& error) {
+    if (session.terminal.empty()) {
+        error = "session '" + session.id + "' has no managed terminal to quit (quit it in " +
+                session.harness + " directly)";
+        return false;
+    }
+    const std::string hc = resolve_executable("herdr-core");
+    if (hc.find('/') == std::string::npos) {
+        error = "herdr-core not found on PATH";
+        return false;
+    }
+    ProcessResult res = capture_process({hc, "kill", "--json", session.terminal});
+    if (!res.ok) {
+        error = "herdr-core kill failed for terminal " + session.terminal;
+        if (!res.out.empty()) error += ": " + res.out;
+        return false;
+    }
+    finish_session(paths, session.harness, session.id);
+    return true;
+}
+
 bool opencode_create_session(const std::string& title, const fs::path& dir, std::string& id_out, std::string& error) {
     OpencodeService svc;
     std::string svc_error;

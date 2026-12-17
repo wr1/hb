@@ -13,6 +13,25 @@ planner = "opencode-go/glm-5.4"
 builder = "opencode-go/claude-sonnet-5"
 label = "oc-fast"
 
+# opencode profiles
+[setups.oc-ds41]
+harness = "opencode"
+planner = "opencode-go/deepseek-v4.1-flash"
+builder = "opencode-go/deepseek-v4.1-flash"
+label = "ds 41 flash"
+
+[setups.oc-mm4]
+harness = "opencode"
+planner = "opencode-go/minimax-m4"
+builder = "opencode-go/deepseek-v4.1-flash"
+label = "minimax m4"
+
+[setups.oc-glm54]
+harness = "opencode"
+planner = "opencode-go/glm-5.4"
+builder = "opencode-go/glm-5.3-flash"
+label = "glm 5.4"
+
 [setups.oc-deep]
 harness = "opencode"
 planner = "opencode-go/deepseek-v4-pro"

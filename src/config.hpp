@@ -22,7 +22,7 @@ struct Config {
     std::vector<Setup> setups;
 };
 
-/// Config path: $HB_CONFIG, else $XDG_CONFIG_HOME/hb/config.toml, else ~/.config/hb/config.toml.
+/// Config path: $HB_CONFIG, else $XDG_CONFIG_HOME/harnessbar/config.toml, else ~/.config/harnessbar/config.toml.
 std::optional<std::filesystem::path> config_path(bool& explicit_path);
 
 /// Load setups from config. Returns empty config when the default file is absent.
