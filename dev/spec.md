@@ -27,3 +27,6 @@ same with pi grok claude codex
 - p ds 41 flash, b ds 41 flash
 - p minimax m4, b ds 41 flash
 - p glm 5.4 , b glm 5.3 flash
+
+# grok 
+- both p and b on 4.7 

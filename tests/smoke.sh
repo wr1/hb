@@ -331,10 +331,10 @@ dry_pi_setup=$(HB_CONFIG="$tmp/setups.toml" HB_STATE_DIR="$tmp/dry-state" HB_OPE
 
 # --- bundled opencode profiles in examples/config.toml
 examples_config="$repo_root/examples/config.toml"
-for profile in oc-ds41 oc-mm4 oc-glm54; do
+for profile in oc-ds41 oc-mm4 oc-glm54 grok47; do
   dry_profile=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
                 HB_OPENCODE_SERVICE_JSON=none "$BIN" "$profile" --dry-run)
-  [[ "$dry_profile" == *"session: opencode o1"* && "$dry_profile" == *"OPENCODE_CONFIG_CONTENT="* ]] ||
+  [[ "$dry_profile" == *"session: "* && "$dry_profile" == *"command: "* ]] ||
     fail "bundled profile $profile dry-run wrong: $dry_profile"
 done
 dry_ds41=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
@@ -352,6 +352,11 @@ dry_glm54=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCO
 [[ "$dry_glm54" == *'"plan":{"model":"opencode-go/glm-5.4"}'* &&
    "$dry_glm54" == *'"build":{"model":"opencode-go/glm-5.3-flash"}'* ]] ||
   fail "oc-glm54 models wrong: $dry_glm54"
+dry_grok47=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
+            HB_OPENCODE_SERVICE_JSON=none "$BIN" grok47 --dry-run)
+[[ "$dry_grok47" == *"session: grok g1"* && "$dry_grok47" == *"HB_PLANNER_MODEL=grok-4.7"* &&
+   "$dry_grok47" == *"HB_BUILDER_MODEL=grok-4.7"* && "$dry_grok47" == *"--model grok-4.7"* ]] ||
+  fail "grok47 models wrong: $dry_grok47"
 if HB_CONFIG="$tmp/setups.toml" "$BIN" start nope --dry-run >"$tmp/o" 2>"$tmp/e"; then
   fail "unknown setup should fail"
 fi

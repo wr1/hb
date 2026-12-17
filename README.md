@@ -3,6 +3,8 @@
 A starlight-style agent status bar and handoff CLI, in C++20 with
 [treeparsepp](third_party/treeparsepp).
 
+![harnessbar terminal demo: start sessions, hand off files and messages, list and quit](assets/hb-demo.gif)
+
 ```
 ~/p/barness | feat/status-bar | ● 3 ↑2 ↓1 | opencode / ● o1.p / ✓ o2 | pi / ● p1 | claude / ✓ c1    hb -h
 ```
@@ -32,6 +34,7 @@ make              # list targets (self-documenting)
 make build        # builds build/hb + build/harnessbar symlink (g++ or clang++, C++20)
 make test         # smoke tests (temp git repos + registry)
 make demo         # render the mockup's example state
+make demo-gif     # regenerate assets/hb-demo.gif (README animation)
 make install      # ~/.local/bin/hb + harnessbar symlink (override PREFIX=...)
 make install-config  # copy examples/config.toml to ~/.config/harnessbar/config.toml if absent
 make install-statusline  # install the hb bar prompt hook into ~/.bashrc
@@ -100,6 +103,11 @@ builder = "opencode-go/deepseek-v4.1-flash"
 harness = "opencode"
 planner = "opencode-go/glm-5.4"
 builder = "opencode-go/glm-5.3-flash"
+
+[setups.grok47]         # hb grok47 — both roles on grok-4.7
+harness = "grok"
+planner = "grok-4.7"
+builder = "grok-4.7"
 
 [pi-local]
 harness = "pi"          # quoted or bare values, aliases oc/pi/gk/cl/cx work

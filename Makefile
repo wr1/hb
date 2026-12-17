@@ -12,7 +12,7 @@ BIN := build/hb
 FULL := build/harnessbar
 
 .DEFAULT_GOAL := help
-.PHONY: help all build test demo install install-config install-statusline clean
+.PHONY: help all build test demo demo-gif install install-config install-statusline clean
 
 help: ## Show this self-documenting target list
 	@awk 'BEGIN {FS = ":.*## "} \
@@ -38,6 +38,9 @@ test: $(BIN) ## Run the smoke tests
 
 demo: $(BIN) ## Render the bar with the mockup's example state
 	HB_STATE_DIR=$(CURDIR)/dev/demo-state $(BIN) bar --no-color
+
+demo-gif: ## Regenerate the animated README terminal demo
+	python3 scripts/make-demo-gif.py assets/hb-demo.gif
 
 install: $(BIN) $(FULL) ## Install hb and harnessbar into $(PREFIX)/bin
 	install -d $(DESTDIR)$(PREFIX)/bin

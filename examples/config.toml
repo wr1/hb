@@ -50,6 +50,12 @@ planner = "grok-4.6"
 builder = "grok-4.7"
 label = "grok-fast"
 
+[setups.grok47]
+harness = "grok"
+planner = "grok-4.7"
+builder = "grok-4.7"
+label = "grok 4.7"
+
 [setups.claude-review]
 harness = "claude"
 planner = "opus"
