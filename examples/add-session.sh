@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Register or update a harness session for brn.
+# Register or update a harness session for hb.
 # Usage: examples/add-session.sh <harness> <id> [active|done] [role] [label]
 set -eu
 
@@ -14,7 +14,7 @@ status=${3:-active}
 role=${4:-p}
 label=${5:-}
 
-root=${BRN_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/brn}
+root=${HB_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/harnessbar}
 dir="$root/sessions"
 mkdir -p "$dir"
 tmp="$dir/.$harness-$id.$$.tmp"

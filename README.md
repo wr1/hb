@@ -1,13 +1,13 @@
-# brn
+# harnessbar (hb)
 
 A starlight-style agent status bar and handoff CLI, in C++20 with
 [treeparsepp](third_party/treeparsepp).
 
 ```
-~/p/barness | feat/status-bar | ● 3 ↑2 ↓1 | opencode / ● o1.p / ✓ o2 | pi / ● p1 | claude / ✓ c1    brn -h
+~/p/barness | feat/status-bar | ● 3 ↑2 ↓1 | opencode / ● o1.p / ✓ o2 | pi / ● p1 | claude / ✓ c1    hb -h
 ```
 
-- **Help hint** — `brn -h` is dimmed and flush right at the terminal width (or
+- **Help hint** — `hb -h` is dimmed and flush right at the terminal width (or
   `--width`). When output is piped with no width, it follows the bar after two spaces.
 
 - **Path** — two one-char hops + directory name
@@ -18,7 +18,7 @@ A starlight-style agent status bar and handoff CLI, in C++20 with
   - `✓` green: done session
 
 The bar compresses when it exceeds the available width (or `--width`) to leave
-room for the right-aligned `brn -h` hint: roles and the dirty count drop,
+room for the right-aligned `hb -h` hint: roles and the dirty count drop,
 harness names abbreviate, hops hide, extra harnesses fold behind `+n`, and the
 branch ellipsizes. Colors follow `NO_COLOR` / `FORCE_COLOR` and are only emitted
 on a terminal.
@@ -29,11 +29,12 @@ Requires a C++20 compiler and `libsqlite3` (used to read opencode's session DB).
 
 ```sh
 make              # list targets (self-documenting)
-make build        # builds build/brn (g++ or clang++, C++20)
+make build        # builds build/hb + build/harnessbar symlink (g++ or clang++, C++20)
 make test         # smoke tests (temp git repos + registry)
 make demo         # render the mockup's example state
-make install      # ~/.local/bin/brn (override PREFIX=...)
-make install-config  # copy examples/config.toml to ~/.config/brn/config.toml if absent
+make install      # ~/.local/bin/hb + harnessbar symlink (override PREFIX=...)
+make install-config  # copy examples/config.toml to ~/.config/harnessbar/config.toml if absent
+make install-statusline  # install the hb bar prompt hook into ~/.bashrc
 ```
 
 CMake is also supported:
@@ -45,33 +46,33 @@ cmake -S . -B build && cmake --build build
 ## Usage
 
 ```sh
-brn                         # render the bar for the current directory
-brn bar -C ~/p/barness      # render for another directory
-brn bar --width 60          # compress to at most 60 visible columns
-brn bar --no-color          # force plain text
+hb                         # render the bar for the current directory
+hb bar -C ~/p/barness      # render for another directory
+hb bar --width 60          # compress to at most 60 visible columns
+hb bar --no-color          # force plain text
 
 # hand a file to the planner of session o1
-brn o1.p file src/status_bar.cpp
+hb o1.p file src/status_bar.cpp
 
 # pass a message to that planner
-brn o1.p msg "check the narrow bar layout"
+hb o1.p msg "check the narrow bar layout"
 
-brn sessions                # list registered sessions
-brn -h                      # treeparsepp help tree
-brn -j                      # machine-readable CLI schema
+hb sessions                # list registered sessions
+hb -h                      # treeparsepp help tree
+hb -j                      # machine-readable CLI schema
 ```
 
-Target syntax is `<session>.<role>`; `.p` is the planner role and `.b` is the
-builder role of a session (`o1.p` = planner of `o1`). Files must exist relative
-to the current directory.
+Target syntax is `<session>[.<role>]`: `o1` (or `o1.b`) is the builder role
+(default when no suffix is given), and `o1.p` is the planner role of session
+`o1`. Files must exist relative to the current directory.
 
 ## Starting sessions
 
 ### Configured setups
 
 A config file defines named setups — each is a harness plus optional planner and
-builder models. Default path: `~/.config/brn/config.toml`
-(`$XDG_CONFIG_HOME/brn/config.toml`, override with `$BRN_CONFIG`). See
+builder models. Default path: `~/.config/harnessbar/config.toml`
+(`$XDG_CONFIG_HOME/harnessbar/config.toml`, override with `$HB_CONFIG`). See
 `examples/config.toml`:
 
 ```toml
@@ -96,23 +97,23 @@ builder = "sonnet"
 Select a setup by name (any of these forms):
 
 ```sh
-brn oc-fast                      # shorthand: setup name
-brn start oc-fast                # explicit
-brn oc oc-fast                   # harness + setup (must match)
-brn setups                       # list configured setups
-brn -h                           # help: commands + configured setups as selectable entries
+hb oc-fast                      # shorthand: setup name
+hb start oc-fast                # explicit
+hb oc oc-fast                   # harness + setup (must match)
+hb setups                       # list configured setups
+hb -h                           # help: commands + configured setups as selectable entries
 
-brn oc-fast --dry-run            # print launch plan, no state written
-brn oc-fast --name review        # extra options override setup label
-brn oc-fast --foreground         # run in current terminal
+hb oc-fast --dry-run            # print launch plan, no state written
+hb oc-fast --name review        # extra options override setup label
+hb oc-fast --foreground         # run in current terminal
 ```
 
 Section headers may be `[setups.<name>]`, `[setup.<name>]`, or `[<name>]`. Keys:
 `harness` (required), `planner`/`plan`/`p`, `builder`/`build`/`b`, `label`
 (optional session name), `description` (optional). Comments start with `#`,
 quotes are optional. Relative setup selection from a running shell is unaffected
-by a broken config when using `brn`, `brn bar`, or `brn o1.p …`; `brn setups`
-and `brn <setup>` report parse errors with file and line.
+by a broken config when using `hb`, `hb bar`, or `hb o1.p …`; `hb setups`
+and `hb <setup>` report parse errors with file and line.
 
 ### Ad-hoc model shorthand
 
@@ -120,29 +121,29 @@ Setup-free shorthand still works for each harness:
 
 ```sh
 # positional shorthand: [planner] [builder]
-brn opencode opencode-go/glm-5.4 opencode-go/claude-sonnet-5
+hb opencode opencode-go/glm-5.4 opencode-go/claude-sonnet-5
 
 # named shorthand (p= / b=) or long options (-p / -b)
-brn opencode p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5
-brn pi p=flash/qwen3.8-flash-next b=qwen4/qwen4-35b-a3b
-brn grok p=grok-4.6 b=grok-4.7
-brn claude p=opus b=sonnet
-brn codex p=<planner-model> b=<builder-model>
+hb opencode p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5
+hb pi p=flash/qwen3.8-flash-next b=qwen4/qwen4-35b-a3b
+hb grok p=grok-4.6 b=grok-4.7
+hb claude p=opus b=sonnet
+hb codex p=<planner-model> b=<builder-model>
 
 # harness aliases and naming
-brn oc p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5 --name refactor
-brn cl opus sonnet -n review
-brn pi flash/qwen3.8-flash-next qwen4/qwen4-35b-a3b
+hb oc p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5 --name refactor
+hb cl opus sonnet -n review
+hb pi flash/qwen3.8-flash-next qwen4/qwen4-35b-a3b
 
-brn opencode p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5 --dry-run
-brn pi p=fast b=smart --foreground
+hb opencode p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5 --dry-run
+hb pi p=fast b=smart --foreground
 ```
 
 Options for every harness: `--planner/-p`, `--builder/-b`, `--name/-n`,
 `--dry-run` (print alias + command/env without starting or writing state), and
 `--foreground/--fg` (skip herdr and run in this terminal). Harness aliases: `oc`
 (opencode), `pi`, `gk` (grok), `cl` (claude), `cx` (codex). Explicit
-`brn start <harness> …` works too.
+`hb start <harness> …` works too.
 
 How each harness gets the models:
 
@@ -154,30 +155,30 @@ How each harness gets the models:
 | grok | `--model <builder>` (or the only model given) |
 | codex | `-m <builder>` (or the only model given) |
 
-Every launch also exports `BRN_PLANNER_MODEL` and `BRN_BUILDER_MODEL` to the
+Every launch also exports `HB_PLANNER_MODEL` and `HB_BUILDER_MODEL` to the
 harness and records both models in the session registry, so adapters and
 extensions can use them. Sessions are launched with
 `herdr-core run --bg --outlive-parent` in a terminal named
-`brn-<harness>-<id>` (labelled `brn.harness`/`brn.session`) so they stay alive
-and appear in herdr; a wrapper calls `brn __finish <harness> <id>` on exit to
-mark the session done. If `herdr-core` is unavailable, `brn` falls back to
+`hb-<harness>-<id>` (labelled `hb.harness`/`hb.session`) so they stay alive
+and appear in herdr; a wrapper calls `hb __finish <harness> <id>` on exit to
+mark the session done. If `herdr-core` is unavailable, `hb` falls back to
 running the harness in the foreground. If the harness binary is missing,
-`brn` reports it.
+`hb` reports it.
 
 ### tmux
 
 ```tmux
-set -g status-right '#(brn bar)'
+set -g status-right '#(hb bar)'
 set -g status-interval 5
 ```
 
-Or embed it from a shell prompt: `PS1='$(brn bar)'`.
+Or embed it from a shell prompt: `PS1='$(hb bar)'`.
 
 ## Session registry
 
 Harnesses (opencode, pi, claude, codex, grok, …) register sessions as
 `*.session` files in the state directory. The state directory is
-`$BRN_STATE_DIR`, else `$XDG_STATE_HOME/brn`, else `~/.local/state/brn`.
+`$HB_STATE_DIR`, else `$XDG_STATE_HOME/harnessbar`, else `~/.local/state/harnessbar`.
 
 ### opencode auto-discovery
 
@@ -189,12 +190,12 @@ so no hook is needed for opencode:
   directory are shown, most recently updated first, as `o1`, `o2`, … (up to 9)
 - a session is **active** when it is generating (`time_busy > time_idle`) or when
   an opencode TUI process is open in that directory; otherwise it is **done**
-- the session title becomes the label in `brn sessions`
-- `brn o1.p …` resolves `o1` to that opencode session; the real `ses_…` id is
+- the session title becomes the label in `hb sessions`
+- `hb o1.p …` resolves `o1` to that opencode session; the real `ses_…` id is
   recorded as `external_id` in the inbox record
 
-Set `BRN_OPENCODE_DB=/path/to/opencode.db` to point at another database, or
-`BRN_OPENCODE_DB=none` to disable discovery (the tests do this).
+Set `HB_OPENCODE_DB=/path/to/opencode.db` to point at another database, or
+`HB_OPENCODE_DB=none` to disable discovery (the tests do this).
 
 ### herdr session discovery
 
@@ -207,16 +208,16 @@ via `herdr-core ls --json` and `herdr-core get <t> --json`:
 - matches the terminal's **foreground process cwd** to the bar directory, so a
   terminal launched elsewhere with `cd` into the repo is picked up
 - `working`/`blocked`/`idle` map to active `●`; `done`/`error` map to done `✓`
-- titles become labels in `brn sessions`; aliases skip IDs already used by
-  registry/brn-started sessions, and terminals owned by a registry session are
+- titles become labels in `hb sessions`; aliases skip IDs already used by
+  registry/hb-started sessions, and terminals owned by a registry session are
   not duplicated
 - delivery to these sessions uses `herdr-core send` / `put` directly
 
-Disable discovery with `BRN_HERDR_DISCOVERY=none`.
+Disable discovery with `HB_HERDR_DISCOVERY=none`.
 
 ### Registry files
 
-`$BRN_STATE_DIR/sessions/opencode-o1.session`:
+`$HB_STATE_DIR/sessions/opencode-o1.session`:
 
 ```ini
 harness=opencode
@@ -229,10 +230,10 @@ label=planner
 - `status` is `active` or `done` (both active and done sessions are shown; done
   sessions drop their role suffix)
 - `role` defaults to `p`; `.p` and `.b` are always valid target roles
-- `label` is free-form and shown by `brn sessions`
+- `label` is free-form and shown by `hb sessions`
 - `external_id` is optional (defaults to `id`) and identifies the session in its harness
 - `planner_model` / `builder_model` record the model shorthand used at launch
-- `terminal` stores the herdr terminal address for sessions started by `brn`
+- `terminal` stores the herdr terminal address for sessions started by `hb`
 - files are read sorted; invalid or partial files are ignored, and a registry
   file with the same harness/id takes precedence over auto-discovery
 - `examples/add-session.sh` writes them atomically:
@@ -247,7 +248,7 @@ others alphabetically; sessions within a harness sort naturally (`o2` before `o1
 
 ## Delivery
 
-`brn <target> file <filename>` and `brn <target> msg <message>` deliver to the
+`hb <target> file <filename>` and `hb <target> msg <message>` deliver to the
 session's planner:
 
 - **opencode** (auto-discovered or registry entries with `external_id`): posts
@@ -259,12 +260,14 @@ session's planner:
   `/api/session/<id>/agent` and `/api/session/<id>/model`. The server URL and
   password come from `$XDG_STATE_HOME/opencode/service.json` /
   `~/.local/state/opencode/service.json` (override with
-  `BRN_OPENCODE_SERVICE_JSON`, or `none` to disable).
+  `HB_OPENCODE_SERVICE_JSON`, or `none` to disable).
 - **herdr-started non-opencode sessions** (`terminal` set): `msg` uses
   `herdr-core send <terminal> <text>`; `file` uses `herdr-core put <terminal>
-  <file>` then sends the landed path.
+  <file>` then sends the landed path. `HC_TERMINAL_ID` is cleared for these
+  sends, so herdr pastes the message verbatim instead of wrapping it as an
+  agent report (`<hc from="…">…</hc>`).
 - otherwise (or when the opencode service is unavailable/disabled), the
-  delivery is queued locally in `$BRN_STATE_DIR/inbox/<harness>-<id>.jsonl`.
+  delivery is queued locally in `$HB_STATE_DIR/inbox/<harness>-<id>.jsonl`.
 
 Every successful delivery appends one JSON line to the inbox file as an audit
 record (`transport` is `opencode-api`, `herdr-send`, `herdr-put`, or `inbox`):
@@ -274,7 +277,7 @@ record (`transport` is `opencode-api`, `herdr-send`, `herdr-put`, or `inbox`):
 ```
 
 A harness adapter can tail that file (or replace it with its own transport)
-and inject `file`/`msg` payloads into the session's planner. `brn` prints a
+and inject `file`/`msg` payloads into the session's planner. `hb` prints a
 confirmation line on success and exits non-zero with a hint on bad targets,
 unknown sessions, wrong roles, or missing files.
 
@@ -282,6 +285,7 @@ unknown sessions, wrong roles, or missing files.
 
 ```
 src/main.cpp        treeparsepp CLI: bar, start, send file/msg, sessions, setups
+scripts/            install-statusline.sh (idempotent bashrc prompt hook)
 src/bar.cpp         rendering, ANSI palette, width compression
 src/config.cpp      config.toml parser for named setups
 src/git.cpp         git branch/status/ahead-behind, path hops

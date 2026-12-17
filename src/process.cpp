@@ -7,9 +7,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace brn {
+namespace hb {
 
-ProcessResult capture_process(const std::vector<std::string>& argv) {
+ProcessResult capture_process(const std::vector<std::string>& argv, const std::vector<std::string>& unset_env) {
     ProcessResult result;
     if (argv.empty()) return result;
     int fds[2];
@@ -28,6 +28,7 @@ ProcessResult capture_process(const std::vector<std::string>& argv) {
             ::dup2(devnull, STDERR_FILENO);
             ::close(devnull);
         }
+        for (const auto& name : unset_env) ::unsetenv(name.c_str());
         std::vector<char*> args;
         args.reserve(argv.size() + 1);
         for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
@@ -82,7 +83,7 @@ std::string self_executable() {
     std::error_code ec;
     auto path = std::filesystem::read_symlink("/proc/self/exe", ec);
     if (!ec && !path.empty()) return path.string();
-    return "brn";
+    return "hb";
 }
 
-}  // namespace brn
+}  // namespace hb

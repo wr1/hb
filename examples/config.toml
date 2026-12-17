@@ -1,11 +1,11 @@
-# brn setups: harness + planner/builder models, selected by setup name.
-# Default location: ~/.config/brn/config.toml (override with $BRN_CONFIG).
+# harnessbar (hb) setups: harness + planner/builder models, selected by setup name.
+# Default location: ~/.config/harnessbar/config.toml (override with $HB_CONFIG).
 #
-#   brn oc-fast                 # start the setup
-#   brn start oc-fast           # explicit form
-#   brn oc oc-fast              # harness + setup form
-#   brn setups                  # list setups
-#   brn oc-fast --dry-run       # print the launch plan
+#   hb oc-fast                 # start the setup
+#   hb start oc-fast           # explicit form
+#   hb oc oc-fast              # harness + setup form
+#   hb setups                  # list setups
+#   hb oc-fast --dry-run       # print the launch plan
 
 [setups.oc-fast]
 harness = "opencode"

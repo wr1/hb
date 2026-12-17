@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace brn {
+namespace hb {
 
 struct GitInfo {
     bool repo = false;
@@ -24,4 +24,4 @@ struct PathDisplay {
 GitInfo read_git(const std::filesystem::path& dir);
 PathDisplay display_path(const std::filesystem::path& dir);
 
-}  // namespace brn
+}  // namespace hb

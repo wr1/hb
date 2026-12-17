@@ -16,7 +16,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace brn {
+namespace hb {
 namespace fs = std::filesystem;
 
 namespace {
@@ -123,8 +123,8 @@ void build_launch(const StartRequest& req, const std::string& external_id, std::
     std::string binary = resolve_executable(harness_binary(req.harness));
     args.push_back(binary);
 
-    if (!req.planner_model.empty()) env.emplace_back("BRN_PLANNER_MODEL", req.planner_model);
-    if (!req.builder_model.empty()) env.emplace_back("BRN_BUILDER_MODEL", req.builder_model);
+    if (!req.planner_model.empty()) env.emplace_back("HB_PLANNER_MODEL", req.planner_model);
+    if (!req.builder_model.empty()) env.emplace_back("HB_BUILDER_MODEL", req.builder_model);
 
     if (req.harness == "opencode") {
         if (!req.planner_model.empty() || !req.builder_model.empty()) {
@@ -233,7 +233,7 @@ int start_session(const StartRequest& req) {
 
     const std::string id = next_session_id(paths, cwd, req.harness);
     std::string external_id;
-    std::string title = req.name.empty() ? ("brn " + req.harness + " " + id) : req.name;
+    std::string title = req.name.empty() ? ("hb " + req.harness + " " + id) : req.name;
 
     if (req.harness == "opencode") {
         if (req.dry_run) {
@@ -276,14 +276,14 @@ int start_session(const StartRequest& req) {
         std::string herdr = resolve_executable("herdr-core");
         bool found = herdr.find('/') != std::string::npos;
         if (found) {
-            std::string wrapper = command_line(args, env) + "; __brn_rc=$?; BRN_STATE_DIR=" +
+            std::string wrapper = command_line(args, env) + "; __hb_rc=$?; HB_STATE_DIR=" +
                                   shell_word(paths.root.string()) + " " + shell_word(self_executable()) +
                                   " __finish " + shell_word(req.harness) + " " + shell_word(id) +
-                                  "; exit $__brn_rc";
-            std::string term_name = "brn-" + req.harness + "-" + id;
+                                  "; exit $__hb_rc";
+            std::string term_name = "hb-" + req.harness + "-" + id;
             std::vector<std::string> cmd{herdr, "run", "--bg", "--outlive-parent", "--no-notify", "--name",
                                          term_name, "--cwd", cwd.string(), "--label",
-                                         "brn.harness=" + req.harness, "--label", "brn.session=" + id,
+                                         "hb.harness=" + req.harness, "--label", "hb.session=" + id,
                                          "--", "sh", "-c", wrapper};
             ProcessResult res = capture_process(cmd);
             if (res.ok) {
@@ -298,7 +298,7 @@ int start_session(const StartRequest& req) {
                           << " \xc2\xb7 herdr " << term_name << " (" << *address << ")\n";
                 return 0;
             }
-            std::cerr << "brn: herdr-core unavailable, launching in foreground\n";
+            std::cerr << "hb: herdr-core unavailable, launching in foreground\n";
         }
     }
 
@@ -314,4 +314,4 @@ int start_session(const StartRequest& req) {
     return rc;
 }
 
-}  // namespace brn
+}  // namespace hb

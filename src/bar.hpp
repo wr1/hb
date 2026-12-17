@@ -3,7 +3,7 @@
 #include <optional>
 #include <string>
 
-namespace brn {
+namespace hb {
 
 struct BarRequest {
     std::string dir{"."};
@@ -14,4 +14,4 @@ struct BarRequest {
 /// Print the status bar for `req.dir` to stdout. Throws std::invalid_argument on bad input.
 int run_bar(const BarRequest& req);
 
-}  // namespace brn
+}  // namespace hb

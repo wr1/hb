@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>brn · agent status bar — mockup</title>
+<title>harnessbar · agent status bar — mockup</title>
 <style>
 /* ------------------------------------------------------------------ tokens */
 :root {
@@ -529,7 +529,7 @@ footer code { color: var(--muted); }
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">✦</div>
       <div>
-        <h1>brn · agent status bar</h1>
+        <h1>harnessbar (hb) · agent status bar</h1>
         <p>starlight-style bar mockup · spec <code>dev/spec.md</code></p>
       </div>
     </div>
@@ -544,7 +544,7 @@ footer code { color: var(--muted); }
     <p>
       A terminal status bar for agent work: directory, git state, and each harness’s sessions —
       then hand a file or a message to a session’s planner with
-      <code>brn o1.p file …</code> or <code>brn o1.p msg …</code>.
+      <code>hb o1.p file …</code> or <code>hb o1.p msg …</code>.
     </p>
   </section>
 
@@ -586,13 +586,13 @@ footer code { color: var(--muted); }
       </div>
 
       <div class="stage-foot">
-        <span><i class="legend-dot"></i>click an active session to retarget <code>brn</code></span>
+        <span><i class="legend-dot"></i>click an active session to retarget <code>hb</code></span>
         <span><i class="legend-dot done"></i>green ✓ means done</span>
       </div>
     </div>
 
     <!-- composer -->
-    <aside class="card composer" aria-label="brn command composer">
+    <aside class="card composer" aria-label="hb command composer">
       <div class="card-eyebrow">Workflow</div>
       <h3>Send to a session</h3>
       <p class="sub">After editing a file, hand it to the planner — or pass a message.</p>
@@ -687,21 +687,21 @@ footer code { color: var(--muted); }
   <!-- ================================================================== cli -->
   <section class="section" aria-labelledby="cliTitle">
     <div class="section-head">
-      <h3 id="cliTitle">The <code>brn</code> surface</h3>
+      <h3 id="cliTitle">The <code>hb</code> surface</h3>
       <p>Commands for the build (treeparsepp).</p>
     </div>
     <div class="cli-grid">
       <div class="cli-card">
         <h4>Command shapes</h4>
         <div class="cmd-list">
-          <div class="cmd-line"><span class="dollar">$</span><code><span class="sub">brn</span> <span class="tok">o1.p</span> <span class="sub">file</span> <span class="arg">src/status_bar.cpp</span></code></div>
-          <div class="cmd-line"><span class="dollar">$</span><code><span class="sub">brn</span> <span class="tok">o1.p</span> <span class="sub">msg</span> <span class="arg">"check the narrow bar layout"</span></code></div>
+          <div class="cmd-line"><span class="dollar">$</span><code><span class="sub">hb</span> <span class="tok">o1.p</span> <span class="sub">file</span> <span class="arg">src/status_bar.cpp</span></code></div>
+          <div class="cmd-line"><span class="dollar">$</span><code><span class="sub">hb</span> <span class="tok">o1.p</span> <span class="sub">msg</span> <span class="arg">"check the narrow bar layout"</span></code></div>
         </div>
         <p class="cli-note">Target is <code>&lt;session&gt;.&lt;role&gt;</code> — <code>o1.p</code> is the planner of session <code>o1</code>. Roles other than <code>p</code> can slot in later without changing the bar.</p>
       </div>
       <div class="cli-card">
         <h4>Discoverable help (sketch)</h4>
-        <pre class="tree"><span class="t-cmd">brn</span> <span class="t-dim">— pass files and messages to agent sessions</span>
+        <pre class="tree"><span class="t-cmd">hb</span> <span class="t-dim">— pass files and messages to agent sessions</span>
 <span class="t-key">├──</span> <span class="t-cmd">file</span> <span class="t-arg">&lt;filename&gt;</span>  <span class="t-dim">pass a file to the session</span>
 <span class="t-key">└──</span> <span class="t-cmd">msg</span>  <span class="t-arg">&lt;message&gt;</span>   <span class="t-dim">pass a message to the session</span>
     <span class="t-dim">session target</span> <span class="t-arg">&lt;session&gt;</span> <span class="t-dim">e.g. o1.p (planner of o1)</span>
@@ -944,10 +944,10 @@ footer code { color: var(--muted); }
     if (!info) return '';
     if (mode === 'file') {
       const f = fileInput.value.trim() || '<filename>';
-      return 'brn ' + info.target + ' file ' + quoteArg(f);
+      return 'hb ' + info.target + ' file ' + quoteArg(f);
     }
     const m = msgInput.value.trim() || '<message>';
-    return 'brn ' + info.target + ' msg ' + quoteArg(m);
+    return 'hb ' + info.target + ' msg ' + quoteArg(m);
   }
 
   function updateCommand() {

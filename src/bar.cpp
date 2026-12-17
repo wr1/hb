@@ -14,7 +14,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace brn {
+namespace hb {
 namespace fs = std::filesystem;
 
 namespace {
@@ -273,7 +273,7 @@ int terminal_width() {
 }
 
 std::string render_right_help(const Painter& p, const Colors& c, int total_width, const std::string& left) {
-    const std::string plain_help = "brn -h";
+    const std::string plain_help = "hb -h";
     const std::string styled_help = p.wrap(plain_help, c.muted);
     constexpr size_t gap = 2;
     if (total_width <= 0) return left + std::string(gap, ' ') + styled_help;
@@ -292,7 +292,7 @@ int run_bar(const BarRequest& req) {
     bool color = color_enabled(req.no_color);
     int width = req.width ? *req.width : terminal_width();
 
-    constexpr size_t kHelpWidth = 6;  // "brn -h"
+    constexpr size_t kHelpWidth = 5;  // "hb -h"
     constexpr size_t kHelpGap = 2;
     int left_width = width;
     bool show_help = true;
@@ -312,4 +312,4 @@ int run_bar(const BarRequest& req) {
     return 0;
 }
 
-}  // namespace brn
+}  // namespace hb

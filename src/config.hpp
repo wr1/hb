@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace brn {
+namespace hb {
 
 struct Setup {
     std::string name;
@@ -22,13 +22,13 @@ struct Config {
     std::vector<Setup> setups;
 };
 
-/// Config path: $BRN_CONFIG, else $XDG_CONFIG_HOME/brn/config.toml, else ~/.config/brn/config.toml.
+/// Config path: $HB_CONFIG, else $XDG_CONFIG_HOME/hb/config.toml, else ~/.config/hb/config.toml.
 std::optional<std::filesystem::path> config_path(bool& explicit_path);
 
 /// Load setups from config. Returns empty config when the default file is absent.
-/// Throws std::invalid_argument on a missing explicit $BRN_CONFIG or parse errors.
+/// Throws std::invalid_argument on a missing explicit $HB_CONFIG or parse errors.
 Config load_config();
 
 const Setup* find_setup(const Config& config, const std::string& name);
 
-}  // namespace brn
+}  // namespace hb

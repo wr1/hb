@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace brn {
+namespace hb {
 namespace fs = std::filesystem;
 
 namespace {
@@ -124,4 +124,4 @@ PathDisplay display_path(const fs::path& dir) {
     return out;
 }
 
-}  // namespace brn
+}  // namespace hb

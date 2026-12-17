@@ -8,7 +8,7 @@ show
 facilitate workflow where user works in terminal, edits a file and then goes
 
 
-brn o1.p (the planner of the o1 session) file <filename> (the file to pass to it)
+hb o1.p (the planner of the o1 session) file <filename> (the file to pass to it)
                                          msg <message> (the message to pass to it) 
                                          
 use treeparsepp to build it
@@ -19,7 +19,7 @@ look only in local dir
 
 # great job so far
 
-allow starting sessions through brn, have a shorthand for e.g. opencode sessions with different planner and builder models 
+allow starting sessions through hb, have a shorthand for e.g. opencode sessions with different planner and builder models 
 same with pi grok claude codex 
 
 

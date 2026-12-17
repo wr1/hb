@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace brn {
+namespace hb {
 
 struct ProcessResult {
     bool ok = false;
@@ -12,7 +12,9 @@ struct ProcessResult {
 };
 
 /// Run argv non-interactively, capture stdout (stderr goes to /dev/null), wait for exit.
-ProcessResult capture_process(const std::vector<std::string>& argv);
+/// `unset_env` names are removed from the child's environment before exec.
+ProcessResult capture_process(const std::vector<std::string>& argv,
+                              const std::vector<std::string>& unset_env = {});
 
 /// Resolve a command name on PATH, or return the name unchanged if not found.
 std::string resolve_executable(const std::string& name);
@@ -20,4 +22,4 @@ std::string resolve_executable(const std::string& name);
 /// Absolute path of the running executable.
 std::string self_executable();
 
-}  // namespace brn
+}  // namespace hb

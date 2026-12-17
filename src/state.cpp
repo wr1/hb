@@ -19,7 +19,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-namespace brn {
+namespace hb {
 namespace fs = std::filesystem;
 
 std::string trim(std::string value) {
@@ -55,14 +55,14 @@ std::string json_escape(const std::string& value) {
 
 StatePaths state_paths() {
     fs::path root;
-    if (const char* env = std::getenv("BRN_STATE_DIR"); env && *env) {
+    if (const char* env = std::getenv("HB_STATE_DIR"); env && *env) {
         root = env;
     } else if (const char* xdg = std::getenv("XDG_STATE_HOME"); xdg && *xdg) {
-        root = fs::path(xdg) / "brn";
+        root = fs::path(xdg) / "harnessbar";
     } else if (const char* home = std::getenv("HOME"); home && *home) {
-        root = fs::path(home) / ".local" / "state" / "brn";
+        root = fs::path(home) / ".local" / "state" / "harnessbar";
     } else {
-        root = fs::path(".brn");
+        root = fs::path(".harnessbar");
     }
     return StatePaths{root, root / "sessions", root / "inbox"};
 }
@@ -145,7 +145,7 @@ std::string normalized_dir(const fs::path& p) {
 }
 
 std::optional<fs::path> opencode_db_path() {
-    if (const char* env = std::getenv("BRN_OPENCODE_DB"); env) {
+    if (const char* env = std::getenv("HB_OPENCODE_DB"); env) {
         std::string v = trim(env);
         if (v.empty() || v == "0" || v == "off" || v == "none" || v == "false") return std::nullopt;
         return fs::path(v);
@@ -160,7 +160,7 @@ std::optional<fs::path> opencode_db_path() {
 }
 
 std::optional<fs::path> opencode_service_path() {
-    if (const char* env = std::getenv("BRN_OPENCODE_SERVICE_JSON"); env) {
+    if (const char* env = std::getenv("HB_OPENCODE_SERVICE_JSON"); env) {
         std::string v = trim(env);
         if (v.empty() || v == "0" || v == "off" || v == "none" || v == "false") return std::nullopt;
         return fs::path(v);
@@ -619,7 +619,7 @@ std::vector<Session> discover_herdr(const fs::path& dir,
                                     const std::set<std::pair<std::string, std::string>>& existing_ids,
                                     const std::set<std::string>& excluded_terminals) {
     std::vector<Session> out;
-    if (const char* env = std::getenv("BRN_HERDR_DISCOVERY"); env) {
+    if (const char* env = std::getenv("HB_HERDR_DISCOVERY"); env) {
         std::string v = trim(env);
         if (v.empty() || v == "0" || v == "off" || v == "none" || v == "false") return out;
     }
@@ -885,14 +885,20 @@ std::optional<Session> find_session_by_id(const std::vector<Session>& sessions, 
 }
 
 std::pair<std::string, std::string> parse_target(const std::string& target) {
+    if (target.empty()) {
+        throw std::invalid_argument("target must be <session>[.<role>], for example o1 or o1.p");
+    }
     auto dot = target.rfind('.');
-    if (dot == std::string::npos || dot == 0 || dot + 1 >= target.size()) {
-        throw std::invalid_argument("target must be <session>.<role>, for example o1.p");
+    if (dot == std::string::npos) {
+        return {target, "b"};  // bare session target defaults to its builder role
+    }
+    if (dot == 0 || dot + 1 >= target.size()) {
+        throw std::invalid_argument("target must be <session>[.<role>], for example o1 or o1.p");
     }
     std::string id = target.substr(0, dot);
     std::string role = target.substr(dot + 1);
     if (role.find('.') != std::string::npos)
-        throw std::invalid_argument("target must be <session>.<role>, for example o1.p");
+        throw std::invalid_argument("target must be <session>[.<role>], for example o1 or o1.p");
     return {id, role};
 }
 
@@ -952,7 +958,7 @@ void deliver(const StatePaths& paths, const Session& session, const std::string&
             transport = "opencode-api";
         } else if (!session.terminal.empty()) {
             std::string hc = resolve_executable("herdr-core");
-            auto res = capture_process({hc, "send", "--json", session.terminal, value});
+            auto res = capture_process({hc, "send", "--json", session.terminal, value}, {"HC_TERMINAL_ID"});
             if (!res.ok) {
                 throw std::runtime_error("herdr-core send failed for terminal " + session.terminal);
             }
@@ -970,13 +976,13 @@ void deliver(const StatePaths& paths, const Session& session, const std::string&
             }
             auto landed = json_string_field(put.out, "path");
             std::string text = "File: " + (landed && !landed->empty() ? *landed : value);
-            auto send = capture_process({hc, "send", "--json", session.terminal, text});
+            auto send = capture_process({hc, "send", "--json", session.terminal, text}, {"HC_TERMINAL_ID"});
             if (!send.ok) {
                 throw std::runtime_error("herdr-core send failed for terminal " + session.terminal);
             }
             transport = "herdr-put";
         } else {
-            auto send = capture_process({hc, "send", "--json", session.terminal, value});
+            auto send = capture_process({hc, "send", "--json", session.terminal, value}, {"HC_TERMINAL_ID"});
             if (!send.ok) {
                 throw std::runtime_error("herdr-core send failed for terminal " + session.terminal);
             }
@@ -1009,4 +1015,4 @@ void deliver(const StatePaths& paths, const Session& session, const std::string&
     if (!out) throw std::runtime_error("failed writing inbox file " + file.string());
 }
 
-}  // namespace brn
+}  // namespace hb

@@ -39,12 +39,12 @@ struct StartArgs {
     bool foreground;
 };
 
-const brn::Session& resolve_target(const std::vector<brn::Session>& sessions, const std::string& target,
+const hb::Session& resolve_target(const std::vector<hb::Session>& sessions, const std::string& target,
                                    std::string& role_out) {
-    auto [id, role] = brn::parse_target(target);
-    auto session = brn::find_session_by_id(sessions, id);
+    auto [id, role] = hb::parse_target(target);
+    auto session = hb::find_session_by_id(sessions, id);
     if (!session) {
-        throw std::invalid_argument("no session '" + id + "' is registered (check $BRN_STATE_DIR/sessions)");
+        throw std::invalid_argument("no session '" + id + "' is registered (check $HB_STATE_DIR/sessions)");
     }
     if (role != "p" && role != "b" && role != session->role) {
         throw std::invalid_argument("session '" + id + "' has roles p, b (not '" + role + "')");
@@ -59,30 +59,30 @@ const brn::Session& resolve_target(const std::vector<brn::Session>& sessions, co
 }
 
 void cmd_file(const SendFile& args) {
-    auto paths = brn::state_paths();
-    auto sessions = brn::load_sessions(paths);
+    auto paths = hb::state_paths();
+    auto sessions = hb::load_sessions(paths);
     std::string role;
     const auto& session = resolve_target(sessions, args.target, role);
     std::error_code ec;
     if (!std::filesystem::is_regular_file(args.filename, ec)) {
         throw std::invalid_argument("file not found: " + args.filename);
     }
-    brn::deliver(paths, session, args.target, "file", args.filename);
+    hb::deliver(paths, session, args.target, "file", args.filename);
     std::cout << "\xe2\x9c\x93 sent \xe2\x86\x92 " << session.harness << ' ' << args.target
               << " \xc2\xb7 " << args.filename << '\n';
 }
 
 void cmd_msg(const SendMsg& args) {
-    auto paths = brn::state_paths();
-    auto sessions = brn::load_sessions(paths);
+    auto paths = hb::state_paths();
+    auto sessions = hb::load_sessions(paths);
     std::string role;
     const auto& session = resolve_target(sessions, args.target, role);
-    brn::deliver(paths, session, args.target, "msg", args.message);
+    hb::deliver(paths, session, args.target, "msg", args.message);
     std::cout << "\xe2\x9c\x93 delivered \xe2\x86\x92 " << session.harness << ' ' << args.target
               << " \xc2\xb7 \"" << args.message << "\"\n";
 }
 
-std::string session_models_text(const brn::Session& s) {
+std::string session_models_text(const hb::Session& s) {
     std::string out;
     if (!s.planner_model.empty()) out += "p=" + s.planner_model;
     if (!s.builder_model.empty()) {
@@ -93,8 +93,8 @@ std::string session_models_text(const brn::Session& s) {
 }
 
 void cmd_sessions() {
-    auto paths = brn::state_paths();
-    auto sessions = brn::load_sessions(paths);
+    auto paths = hb::state_paths();
+    auto sessions = hb::load_sessions(paths);
     if (sessions.empty()) {
         std::cout << "no sessions registered in " << paths.sessions.string() << '\n';
         return;
@@ -116,7 +116,7 @@ void cmd_sessions() {
 }
 
 void cmd_setups() {
-    auto config = brn::load_config();
+    auto config = hb::load_config();
     if (config.setups.empty()) {
         std::cout << "no setups configured";
         if (config.path.empty()) std::cout << "\n";
@@ -148,7 +148,7 @@ void cmd_setups() {
     }
 }
 
-std::vector<std::string> setup_start_args(const brn::Setup& setup, const std::vector<std::string>& rest) {
+std::vector<std::string> setup_start_args(const hb::Setup& setup, const std::vector<std::string>& rest) {
     std::vector<std::string> out{"start", setup.harness};
     if (!setup.planner_model.empty()) out.push_back("p=" + setup.planner_model);
     if (!setup.builder_model.empty()) out.push_back("b=" + setup.builder_model);
@@ -195,13 +195,13 @@ tp::command make_start_command(const std::string& harness) {
         .name = harness,
         .help = "Start " + harness + " with planner/builder models.",
         .callback = tp::bind([harness](const StartArgs& args) {
-            brn::StartRequest req;
+            hb::StartRequest req;
             req.harness = harness;
             parse_start_models(args, req.planner_model, req.builder_model);
             req.name = args.name;
             req.dry_run = args.dry_run;
             req.foreground = args.foreground;
-            int rc = brn::start_session(req);
+            int rc = hb::start_session(req);
             if (rc != 0 && rc != 130 && rc != 143) {
                 throw std::invalid_argument("session process exited with status " + std::to_string(rc));
             }
@@ -236,9 +236,9 @@ bool reserved_setup_name(const std::string& name) {
 
 tp::cli make_cli() {
     tp::cli cli{
-        .name = "brn",
-        .help = "Agent status bar and session handoff. Bare brn renders the bar; brn <setup> starts a configured setup.",
-        .version = "0.3.0",
+        .name = "hb",
+        .help = "harnessbar (hb) — agent status bar and session handoff. Bare hb renders the bar; hb <setup> starts a configured setup.",
+        .version = "0.4.0",
         .theme = "tokyo_night",
     };
 
@@ -246,11 +246,11 @@ tp::cli make_cli() {
         .name = "bar",
         .help = "Render the one-line status bar for a directory.",
         .callback = tp::bind([](const BarArgs& args) {
-            brn::BarRequest req;
+            hb::BarRequest req;
             req.dir = args.dir;
             req.width = args.width;
             req.no_color = args.no_color;
-            brn::run_bar(req);
+            hb::run_bar(req);
         }),
         .options = {
             {.flags = {"--dir", "-C"}, .help = "Directory to inspect", .default_ = "."},
@@ -269,7 +269,7 @@ tp::cli make_cli() {
 
     tp::group send{.name = "send", .help = "Send a file or message to a session role.", .sort_key = 2};
     send.arguments.push_back(
-        {.name = "target", .help = "Session id + role, e.g. o1.p (planner) or o1.b (builder)", .sort_key = 0});
+        {.name = "target", .help = "Session id with optional role, e.g. o1 (builder) or o1.p (planner)", .sort_key = 0});
     send.commands.push_back({
         .name = "file",
         .help = "Pass a file to the session.",
@@ -302,7 +302,7 @@ tp::cli make_cli() {
 
     // Surface configured setups as selectable entries in help (and -j).
     try {
-        auto config = brn::load_config();
+        auto config = hb::load_config();
         for (const auto& setup : config.setups) {
             if (reserved_setup_name(setup.name)) continue;
             if (std::any_of(cli.commands.begin(), cli.commands.end(),
@@ -344,13 +344,13 @@ int main(int argc, char** argv) {
 
     try {
         if (args.empty()) {
-            // Bare `brn` renders the bar for the current directory.
-            brn::BarRequest req;
-            return brn::run_bar(req);
+            // Bare `hb` renders the bar for the current directory.
+            hb::BarRequest req;
+            return hb::run_bar(req);
         }
         if (args[0] == "__finish") {
-            if (args.size() < 3) throw std::invalid_argument("usage: brn __finish <harness> <id>");
-            brn::finish_started_session(args[1], args[2]);
+            if (args.size() < 3) throw std::invalid_argument("usage: hb __finish <harness> <id>");
+            hb::finish_started_session(args[1], args[2]);
             return 0;
         }
         if (args[0] == "start") {
@@ -358,11 +358,11 @@ int main(int argc, char** argv) {
                 if (auto harness = canonical_harness(args[1])) {
                     args[1] = *harness;
                 } else {
-                    auto config = brn::load_config();
-                    const brn::Setup* setup = brn::find_setup(config, args[1]);
+                    auto config = hb::load_config();
+                    const hb::Setup* setup = hb::find_setup(config, args[1]);
                     if (!setup) {
                         throw std::invalid_argument("unknown harness or setup '" + args[1] +
-                                                    "' (list setups with: brn setups)");
+                                                    "' (list setups with: hb setups)");
                     }
                     std::vector<std::string> rest(args.begin() + 2, args.end());
                     args = setup_start_args(*setup, rest);
@@ -373,14 +373,14 @@ int main(int argc, char** argv) {
             std::vector<std::string> rest(args.begin() + 1, args.end());
             bool expanded = false;
             if (!rest.empty() && !rest[0].empty() && rest[0][0] != '-') {
-                auto config = brn::load_config();
-                if (const brn::Setup* setup = brn::find_setup(config, rest[0])) {
+                auto config = hb::load_config();
+                if (const hb::Setup* setup = hb::find_setup(config, rest[0])) {
                     if (setup->harness != canonical) {
                         throw std::invalid_argument("setup '" + setup->name + "' is for " + setup->harness +
                                                     ", not " + canonical);
                     }
                     rest.erase(rest.begin());
-                    brn::Setup selected = *setup;
+                    hb::Setup selected = *setup;
                     selected.harness = canonical;
                     args = setup_start_args(selected, rest);
                     expanded = true;
@@ -392,9 +392,9 @@ int main(int argc, char** argv) {
             }
         } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "setups" &&
                    !args[0].empty() && args[0][0] != '-' && args[0].find('.') == std::string::npos) {
-            // Setup-name shorthand: `brn <setup> [options]`.
-            auto config = brn::load_config();
-            if (const brn::Setup* setup = brn::find_setup(config, args[0])) {
+            // Setup-name shorthand: `hb <setup> [options]`.
+            auto config = hb::load_config();
+            if (const hb::Setup* setup = hb::find_setup(config, args[0])) {
                 std::vector<std::string> rest(args.begin() + 1, args.end());
                 args = setup_start_args(*setup, rest);
             } else {
@@ -402,7 +402,7 @@ int main(int argc, char** argv) {
             }
         } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "setups" &&
                    !args[0].empty() && args[0][0] != '-') {
-            // Session target shorthand: `brn o1.p file f` == `brn send o1.p file f`.
+            // Session target shorthand: `hb o1.p file f` == `hb send o1.p file f`.
             args.insert(args.begin(), "send");
         }
 

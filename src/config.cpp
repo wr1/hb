@@ -8,7 +8,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace brn {
+namespace hb {
 namespace fs = std::filesystem;
 
 namespace {
@@ -76,7 +76,7 @@ bool valid_harness(const std::string& name) {
 
 std::optional<fs::path> config_path(bool& explicit_path) {
     explicit_path = false;
-    if (const char* env = std::getenv("BRN_CONFIG"); env) {
+    if (const char* env = std::getenv("HB_CONFIG"); env) {
         std::string value = trim_copy(env);
         if (!value.empty()) {
             explicit_path = true;
@@ -84,10 +84,10 @@ std::optional<fs::path> config_path(bool& explicit_path) {
         }
     }
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) {
-        return fs::path(xdg) / "brn" / "config.toml";
+        return fs::path(xdg) / "harnessbar" / "config.toml";
     }
     if (const char* home = std::getenv("HOME"); home && *home) {
-        return fs::path(home) / ".config" / "brn" / "config.toml";
+        return fs::path(home) / ".config" / "harnessbar" / "config.toml";
     }
     return std::nullopt;
 }
@@ -202,4 +202,4 @@ const Setup* find_setup(const Config& config, const std::string& name) {
     return nullptr;
 }
 
-}  // namespace brn
+}  // namespace hb

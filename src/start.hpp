@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace brn {
+namespace hb {
 
 struct StartRequest {
     std::string harness;        // opencode, pi, grok, claude, codex
@@ -16,4 +16,4 @@ struct StartRequest {
 int start_session(const StartRequest& req);
 void finish_started_session(const std::string& harness, const std::string& id);
 
-}  // namespace brn
+}  // namespace hb
