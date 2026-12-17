@@ -1,0 +1,43 @@
+# brn setups: harness + planner/builder models, selected by setup name.
+# Default location: ~/.config/brn/config.toml (override with $BRN_CONFIG).
+#
+#   brn oc-fast                 # start the setup
+#   brn start oc-fast           # explicit form
+#   brn oc oc-fast              # harness + setup form
+#   brn setups                  # list setups
+#   brn oc-fast --dry-run       # print the launch plan
+
+[setups.oc-fast]
+harness = "opencode"
+planner = "opencode-go/glm-5.4"
+builder = "opencode-go/claude-sonnet-5"
+label = "oc-fast"
+
+[setups.oc-deep]
+harness = "opencode"
+planner = "opencode-go/deepseek-v4-pro"
+builder = "opencode-go/claude-opus-5-5"
+label = "oc-deep"
+
+[setups.pi-local]
+harness = "pi"
+planner = "flash/qwen3.8-flash-next"
+builder = "qwen4/qwen4-35b-a3b"
+label = "pi-local"
+
+[setups.grok-fast]
+harness = "grok"
+planner = "grok-4.6"
+builder = "grok-4.7"
+label = "grok-fast"
+
+[setups.claude-review]
+harness = "claude"
+planner = "opus"
+builder = "sonnet"
+label = "claude-review"
+
+[setups.codex-default]
+harness = "codex"
+planner = "gpt-5.6-luna"
+builder = "gpt-6-luna"

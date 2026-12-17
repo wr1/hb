@@ -1,0 +1,575 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BIN=${BIN:-build/brn}
+if [[ "$BIN" != /* ]]; then BIN="$(pwd)/$BIN"; fi
+if [[ ! -x "$BIN" ]]; then echo "missing binary: $BIN" >&2; exit 1; fi
+
+tmp=$(mktemp -d)
+unset COLUMNS
+api_pid=""
+start_api_pid=""
+cleanup() {
+  [ -n "$api_pid" ] && kill "$api_pid" 2>/dev/null || true
+  [ -n "$start_api_pid" ] && kill "$start_api_pid" 2>/dev/null || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+export BRN_STATE_DIR="$tmp/state"
+export BRN_OPENCODE_DB="none"
+export BRN_OPENCODE_SERVICE_JSON="none"
+: > "$tmp/config.toml"
+export BRN_CONFIG="$tmp/config.toml"
+export BRN_HERDR_DISCOVERY=none
+mkdir -p "$BRN_STATE_DIR/sessions"
+cat > "$BRN_STATE_DIR/sessions/opencode-o1.session" <<'EOF'
+harness=opencode
+id=o1
+role=p
+status=active
+label=planner
+EOF
+cat > "$BRN_STATE_DIR/sessions/opencode-o2.session" <<'EOF'
+harness=opencode
+id=o2
+status=done
+EOF
+cat > "$BRN_STATE_DIR/sessions/pi-p1.session" <<'EOF'
+harness=pi
+id=p1
+role=p
+status=active
+EOF
+cat > "$BRN_STATE_DIR/sessions/claude-c1.session" <<'EOF'
+harness=claude
+id=c1
+status=done
+EOF
+
+# --- repo with upstream, 2 ahead, 1 behind, 1 dirty file
+git init -q --bare "$tmp/origin.git"
+git init -q -b feat/status-bar "$tmp/repo"
+cd "$tmp/repo"
+git config user.email test@example.com
+git config user.name Test
+echo one > a.txt
+git add a.txt
+git commit -qm one
+git remote add origin "$tmp/origin.git"
+git push -q -u origin feat/status-bar
+echo two >> a.txt && git add a.txt && git commit -qm two
+echo three >> a.txt && git add a.txt && git commit -qm three
+git clone -q -b feat/status-bar "$tmp/origin.git" "$tmp/other"
+(
+  cd "$tmp/other"
+  git config user.email test@example.com
+  git config user.name Test
+  echo remote > remote.txt
+  git add remote.txt
+  git commit -qm remote
+  git push -q origin feat/status-bar
+)
+git fetch -q
+echo dirty > dirty.txt
+
+out=$("$BIN" bar --dir "$tmp/repo" --no-color)
+echo "bar: $out"
+[[ "$out" == *" | feat/status-bar | ● 1 ↑2 ↓1 | opencode / ● o1.p / ✓ o2 | pi / ● p1.p | claude / ✓ c1"* ]] ||
+  fail "unexpected bar output: $out"
+
+# detached HEAD uses short hash
+git checkout -q --detach
+short=$(git rev-parse --short HEAD)
+det=$("$BIN" bar --dir "$tmp/repo" --no-color)
+[[ "$det" == *"| @$short |"* ]] || fail "detached branch missing: $det"
+git checkout -q feat/status-bar
+
+# clean + synced
+git init -q -b main "$tmp/clean"
+cd "$tmp/clean"
+git config user.email test@example.com
+git config user.name Test
+echo ok > ok.txt && git add ok.txt && git commit -qm ok
+clean=$("$BIN" bar --dir "$tmp/clean" --no-color)
+echo "clean: $clean"
+[[ "$clean" == *"| main | ✓ clean | opencode"* ]] || fail "unexpected clean bar: $clean"
+
+# non-repo directory
+mkdir -p "$tmp/plain"
+plain=$("$BIN" bar --dir "$tmp/plain" --no-color)
+[[ "$plain" == *"/plain | no git | opencode"* ]] || fail "unexpected non-repo bar: $plain"
+
+# empty registry
+empty=$(BRN_STATE_DIR="$tmp/empty-state" "$BIN" bar --dir "$tmp/plain" --no-color)
+[[ "$empty" == *"| no sessions"* ]] || fail "unexpected empty-session bar: $empty"
+
+# --- opencode auto-discovery from a sqlite db
+mkdir -p "$tmp/opencode-repo" "$tmp/opencode-other"
+python3 - "$tmp/opencode.db" "$tmp/opencode-repo" "$tmp/opencode-other" <<'PY'
+import sqlite3, sys, time
+db, repo, other = sys.argv[1], sys.argv[2], sys.argv[3]
+con = sqlite3.connect(db)
+con.execute("""CREATE TABLE session_v2 (
+  id TEXT PRIMARY KEY, project_id TEXT, parent_id TEXT, slug TEXT, directory TEXT,
+  title TEXT, time_created INTEGER, time_updated INTEGER, time_idle INTEGER,
+  time_busy INTEGER, time_archived INTEGER)""")
+now = int(time.time() * 1000)
+rows = [
+  ("ses_new", None, repo, "New session", now-2000, now-1000, now-1200, now-1000, None),
+  ("ses_old", None, repo, "Old session", now-9000, now-8000, now-8000, now-8000, None),
+  ("ses_child", "ses_new", repo, "Subagent", now-500, now-400, now-500, now-400, None),
+  ("ses_elsewhere", None, other, "Other dir", now-500, now-400, now-500, now-400, None),
+]
+con.executemany("INSERT INTO session_v2 VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                [(r[0], "p", r[1], "slug", r[2], r[3], r[4], r[5], r[6], r[7], r[8]) for r in rows])
+con.commit()
+PY
+opencode_bar=$(BRN_STATE_DIR="$tmp/empty-state" BRN_OPENCODE_DB="$tmp/opencode.db" "$BIN" bar --dir "$tmp/opencode-repo" --no-color)
+echo "opencode: $opencode_bar"
+[[ "$opencode_bar" == *"| no git | opencode / ● o1.p / ✓ o2"* ]] ||
+  fail "unexpected opencode discovery bar: $opencode_bar"
+opencode_sessions=$(cd "$tmp/opencode-repo" && BRN_STATE_DIR="$tmp/empty-state" BRN_OPENCODE_DB="$tmp/opencode.db" "$BIN" sessions)
+[[ "$opencode_sessions" == *"New session"* && "$opencode_sessions" == *"o1"* ]] ||
+  fail "opencode sessions listing wrong: $opencode_sessions"
+(
+  cd "$tmp/opencode-repo"
+  out=$(BRN_STATE_DIR="$tmp/empty-state" BRN_OPENCODE_DB="$tmp/opencode.db" "$BIN" o1.p msg "hello opencode")
+  [[ "$out" == *"delivered → opencode o1.p"* ]] || fail "opencode target delivery failed: $out"
+)
+grep -q '"external_id":"ses_new"' "$tmp/empty-state/inbox/opencode-o1.jsonl" ||
+  fail "opencode delivery did not record external id"
+
+# --- real opencode API prompt delivery (against a fake HTTP service)
+cat > "$tmp/fake_api.py" <<'PY'
+import base64, http.server, json, sys
+out_path, port_file = sys.argv[1], sys.argv[2]
+kept = []
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        n = int(self.headers.get('Content-Length', '0'))
+        body = json.loads(self.rfile.read(n).decode())
+        kept.append({
+            'path': self.path,
+            'auth': self.headers.get('Authorization'),
+            'body': body,
+        })
+        open(out_path, 'w').write(json.dumps(kept))
+        resp = b'{"data":{"id":"msg_test"}}'
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(resp)))
+        self.end_headers()
+        self.wfile.write(resp)
+    def log_message(self, *a):
+        pass
+srv = http.server.HTTPServer(('127.0.0.1', 0), H)
+open(port_file, 'w').write(str(srv.server_address[1]))
+for _ in range(2):
+    srv.handle_request()
+PY
+python3 "$tmp/fake_api.py" "$tmp/api_req.json" "$tmp/api_port" &
+api_pid=$!
+for _ in $(seq 1 200); do [ -s "$tmp/api_port" ] && break; sleep 0.02; done
+api_port=$(cat "$tmp/api_port")
+cat > "$tmp/service.json" <<EOF
+{"url":"http://127.0.0.1:$api_port","password":"secret"}
+EOF
+(
+  cd "$tmp/opencode-repo"
+  echo touched > touched.txt
+  out=$(BRN_STATE_DIR="$tmp/empty-state" BRN_OPENCODE_DB="$tmp/opencode.db" \
+        BRN_OPENCODE_SERVICE_JSON="$tmp/service.json" "$BIN" o1.p msg "fake api hello")
+  [[ "$out" == *'delivered → opencode o1.p · "fake api hello"' ]] ||
+    fail "opencode api msg confirmation wrong: $out"
+  out=$(BRN_STATE_DIR="$tmp/empty-state" BRN_OPENCODE_DB="$tmp/opencode.db" \
+        BRN_OPENCODE_SERVICE_JSON="$tmp/service.json" "$BIN" o1.p file touched.txt)
+  [[ "$out" == *"sent → opencode o1.p · touched.txt" ]] ||
+    fail "opencode api file confirmation wrong: $out"
+)
+wait "$api_pid" || true
+python3 - "$tmp/api_req.json" "$tmp/opencode-repo/touched.txt" <<'PY'
+import base64, json, sys
+reqs = json.load(open(sys.argv[1]))
+assert len(reqs) == 2, reqs
+a, b = reqs
+assert a['path'] == '/api/session/ses_new/prompt', a
+assert a['auth'] == 'Basic ' + base64.b64encode(b'opencode:secret').decode(), a
+assert a['body']['text'] == 'fake api hello', a
+assert a['body']['delivery'] == 'queue', a
+assert 'files' not in a['body'], a
+assert b['body']['text'] == 'touched.txt', b
+assert b['body']['files'][0]['name'] == 'touched.txt', b
+assert b['body']['files'][0]['uri'].startswith('file:///'), b
+assert b['body']['files'][0]['uri'].endswith('/touched.txt'), b
+PY
+grep -q '"transport":"opencode-api"' "$tmp/empty-state/inbox/opencode-o1.jsonl" ||
+  fail "opencode api transport not recorded"
+
+# --- delivery
+cd "$tmp/repo"
+out=$("$BIN" o1.p file a.txt)
+echo "file: $out"
+[[ "$out" == *"sent → opencode o1.p · a.txt" ]] || fail "unexpected file confirmation: $out"
+inbox="$BRN_STATE_DIR/inbox/opencode-o1.jsonl"
+[[ -f "$inbox" ]] || fail "inbox missing: $inbox"
+grep -q '"kind":"file"' "$inbox" || fail "inbox missing kind"
+grep -q '"value":"a.txt"' "$inbox" || fail "inbox missing value"
+
+out=$("$BIN" o1.p msg "check the spacing")
+echo "msg: $out"
+[[ "$out" == *'delivered → opencode o1.p · "check the spacing"' ]] || fail "unexpected msg confirmation: $out"
+grep -q '"kind":"msg"' "$inbox" || fail "inbox missing msg"
+grep -q '"value":"check the spacing"' "$inbox" || fail "inbox missing message"
+
+# explicit send works too
+"$BIN" send o1.p msg "explicit" >/dev/null
+
+# unknown session
+if "$BIN" zz.p msg hi >"$tmp/o" 2>"$tmp/e"; then fail "unknown session should fail"; fi
+grep -q "no session 'zz'" "$tmp/e" || fail "bad unknown-session error: $(cat "$tmp/e")"
+
+# wrong role
+if "$BIN" o1.q msg hi >"$tmp/o" 2>"$tmp/e"; then fail "wrong role should fail"; fi
+grep -q "not 'q'" "$tmp/e" || fail "bad role error: $(cat "$tmp/e")"
+
+# missing target role
+if "$BIN" o1 msg hi >"$tmp/o" 2>"$tmp/e"; then fail "target without role should fail"; fi
+
+# missing file
+if "$BIN" o1.p file does-not-exist.txt >"$tmp/o" 2>"$tmp/e"; then fail "missing file should fail"; fi
+grep -q "file not found" "$tmp/e" || fail "bad missing-file error: $(cat "$tmp/e")"
+
+# --- starting sessions: model shorthand + dry-run for every harness
+start_dry_env=(BRN_STATE_DIR="$tmp/dry-state" BRN_OPENCODE_DB=none BRN_OPENCODE_SERVICE_JSON=none)
+dry=$(env "${start_dry_env[@]}" "$BIN" opencode p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5 --dry-run)
+echo "dry oc: $dry"
+[[ "$dry" == *"session: opencode o1"* ]] || fail "dry opencode alias wrong: $dry"
+[[ "$dry" == *"OPENCODE_CONFIG_CONTENT="* ]] || fail "dry opencode missing config env: $dry"
+[[ "$dry" == *'"plan":{"model":"opencode-go/glm-5.4"}'* ]] || fail "dry opencode missing planner config: $dry"
+[[ "$dry" == *'"build":{"model":"opencode-go/claude-sonnet-5"}'* ]] || fail "dry opencode missing builder config: $dry"
+[[ "$dry" == *"--session"* && "$dry" == *"ses_<new>"* ]] || fail "dry opencode missing session flag: $dry"
+dry2=$(env "${start_dry_env[@]}" "$BIN" oc opencode-go/glm-5.4 opencode-go/claude-sonnet-5 --dry-run --name named)
+[[ "$dry2" == *"session: opencode o1"* && "$dry2" == *"name: named"* ]] || fail "oc positional shorthand wrong: $dry2"
+dry3=$(env "${start_dry_env[@]}" "$BIN" pi p=flash/qwen3.8 b=qwen4/qwen4-35b --dry-run)
+[[ "$dry3" == *"session: pi p1"* && "$dry3" == *"--model qwen4/qwen4-35b"* &&
+   "$dry3" == *"--models flash/qwen3.8,qwen4/qwen4-35b"* ]] || fail "pi dry-run wrong: $dry3"
+dry4=$(env "${start_dry_env[@]}" "$BIN" grok grok-4.6 grok-4.7 --dry-run)
+[[ "$dry4" == *"session: grok g1"* && "$dry4" == *"--model grok-4.7"* ]] || fail "grok dry-run wrong: $dry4"
+dry5=$(env "${start_dry_env[@]}" "$BIN" claude opus sonnet --dry-run --name cl-test)
+[[ "$dry5" == *"session: claude c1"* && "$dry5" == *"--model sonnet"* && "$dry5" == *"--name cl-test"* ]] ||
+  fail "claude dry-run wrong: $dry5"
+dry6=$(env "${start_dry_env[@]}" "$BIN" cx gpt-planner gpt-builder --dry-run)
+[[ "$dry6" == *"session: codex x1"* && "$dry6" == *"-m gpt-builder"* ]] || fail "codex dry-run wrong: $dry6"
+[[ ! -d "$tmp/dry-state/sessions" ]] || fail "dry-run wrote session files"
+"$BIN" start --help | grep -q "opencode" || fail "start help missing harnesses"
+"$BIN" oc --help | grep -q "planner" || fail "harness alias help wrong"
+
+# --- config file setups
+cat > "$tmp/setups.toml" <<'EOF'
+# named harness + planner/builder setups
+[setups.oc-fast]
+harness = "opencode"
+planner = "opencode-go/glm-5.4"
+builder = "opencode-go/claude-sonnet-5"
+label = "fast oc"
+
+[pi-local]
+harness = pi   # unquoted values work
+planner = flash/qwen3.8
+builder = qwen4/qwen4-35b
+label = "pi local"
+
+[setups.grok-fast]
+harness = "gk"
+planner = "grok-4.6"
+builder = "grok-4.7"
+EOF
+setup_list=$(BRN_CONFIG="$tmp/setups.toml" "$BIN" setups)
+echo "setups: $setup_list"
+[[ "$setup_list" == *"SETUP"* && "$setup_list" == *"oc-fast"* &&
+   "$setup_list" == *"opencode-go/glm-5.4"* && "$setup_list" == *"pi-local"* ]] ||
+  fail "setups listing wrong: $setup_list"
+empty_list=$(BRN_CONFIG="$tmp/config.toml" "$BIN" setups)
+[[ "$empty_list" == *"no setups configured"* ]] || fail "empty setups listing wrong: $empty_list"
+help_setups=$(BRN_CONFIG="$tmp/setups.toml" "$BIN" --help)
+echo "help with setups: $help_setups" | head -5
+[[ "$help_setups" == *"oc-fast"* && "$help_setups" == *"planner opencode-go/glm-5.4"* &&
+   "$help_setups" == *"pi-local"* ]] || fail "help does not list configured setups: $help_setups"
+planner_mentions=$(printf '%s\n' "$help_setups" | grep -o -- '--planner' | wc -l)
+[[ "$planner_mentions" -eq 1 ]] || fail "start options repeated in help: $planner_mentions"
+BRN_CONFIG="$tmp/bad-config.toml" "$BIN" --help >/dev/null || fail "help should survive a bad config"
+
+dry_setup=$(BRN_CONFIG="$tmp/setups.toml" BRN_STATE_DIR="$tmp/dry-state" BRN_OPENCODE_DB=none \
+            BRN_OPENCODE_SERVICE_JSON=none "$BIN" start oc-fast --dry-run)
+echo "setup start: $dry_setup"
+[[ "$dry_setup" == *"session: opencode o1"* && "$dry_setup" == *"name: fast oc"* &&
+   "$dry_setup" == *'"plan":{"model":"opencode-go/glm-5.4"}'* &&
+   "$dry_setup" == *'"build":{"model":"opencode-go/claude-sonnet-5"}'* ]] ||
+  fail "setup expansion wrong: $dry_setup"
+dry_shorthand=$(BRN_CONFIG="$tmp/setups.toml" BRN_STATE_DIR="$tmp/dry-state" BRN_OPENCODE_DB=none \
+                BRN_OPENCODE_SERVICE_JSON=none "$BIN" oc-fast --dry-run)
+[[ "$dry_shorthand" == *"session: opencode o1"* && "$dry_shorthand" == *"OPENCODE_CONFIG_CONTENT="* ]] ||
+  fail "setup shorthand wrong: $dry_shorthand"
+dry_harness_setup=$(BRN_CONFIG="$tmp/setups.toml" BRN_STATE_DIR="$tmp/dry-state" BRN_OPENCODE_DB=none \
+                    BRN_OPENCODE_SERVICE_JSON=none "$BIN" oc oc-fast --dry-run)
+[[ "$dry_harness_setup" == *"session: opencode o1"* && "$dry_harness_setup" == *"glm-5.4"* ]] ||
+  fail "harness + setup selection wrong: $dry_harness_setup"
+dry_pi_setup=$(BRN_CONFIG="$tmp/setups.toml" BRN_STATE_DIR="$tmp/dry-state" BRN_OPENCODE_DB=none \
+               BRN_OPENCODE_SERVICE_JSON=none "$BIN" start pi-local --dry-run --name override)
+[[ "$dry_pi_setup" == *"session: pi p1"* && "$dry_pi_setup" == *"name: override"* &&
+   "$dry_pi_setup" == *"--model qwen4/qwen4-35b"* && "$dry_pi_setup" == *"--models flash/qwen3.8,qwen4/qwen4-35b"* ]] ||
+  fail "pi setup expansion wrong: $dry_pi_setup"
+if BRN_CONFIG="$tmp/setups.toml" "$BIN" start nope --dry-run >"$tmp/o" 2>"$tmp/e"; then
+  fail "unknown setup should fail"
+fi
+grep -q "unknown harness or setup 'nope'" "$tmp/e" || fail "bad unknown setup error: $(cat "$tmp/e")"
+if BRN_CONFIG="$tmp/setups.toml" "$BIN" oc pi-local --dry-run >"$tmp/o" 2>"$tmp/e"; then
+  fail "harness/setup mismatch should fail"
+fi
+grep -q "setup 'pi-local' is for pi, not opencode" "$tmp/e" ||
+  fail "bad harness/setup mismatch error: $(cat "$tmp/e")"
+printf '[bad]\nharness = "nope"\nplanner = "x"\n' > "$tmp/bad-config.toml"
+if BRN_CONFIG="$tmp/bad-config.toml" "$BIN" setups >"$tmp/o" 2>"$tmp/e"; then
+  fail "invalid config should fail"
+fi
+grep -q "unknown harness 'nope'" "$tmp/e" || fail "bad config parse error: $(cat "$tmp/e")"
+if BRN_CONFIG="$tmp/missing-config.toml" "$BIN" setups >"$tmp/o" 2>"$tmp/e"; then
+  fail "missing explicit config should fail"
+fi
+grep -q "config file not found" "$tmp/e" || fail "bad missing config error: $(cat "$tmp/e")"
+# bar still works even with a broken config file
+BRN_CONFIG="$tmp/bad-config.toml" "$BIN" bar --dir "$tmp/repo" --no-color >/dev/null ||
+  fail "bar should not depend on config parsing"
+
+# --- starting sessions through brn with a fake herdr-core
+mkdir -p "$tmp/fakebin"
+cat > "$tmp/fakebin/herdr-core" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FAKE_HERDR_LOG:?}"
+case "$1" in
+  run)
+    printf '{"address":"t999","agent":"pi","cwd":"/tmp","state":"live"}\n'
+    ;;
+  put)
+    printf '{"bytes":7,"path":"/tmp/fake-herdr-files/%s"}\n' "$(basename "$4")"
+    ;;
+  send)
+    ;;
+  ls)
+    if [ -n "${FAKE_HERDR_DIR:-}" ] && [ -f "$FAKE_HERDR_DIR/ls.json" ]; then
+      cat "$FAKE_HERDR_DIR/ls.json"
+    else
+      printf '{"terminals":[]}\n'
+    fi
+    ;;
+  get)
+    cat "$FAKE_HERDR_DIR/$2.json"
+    ;;
+  *)
+    exit 2
+    ;;
+esac
+EOF
+chmod +x "$tmp/fakebin/herdr-core"
+export FAKE_HERDR_LOG="$tmp/herdr.log"
+fake_path="$tmp/fakebin:$PATH"
+
+cd "$tmp/repo"
+out=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none BRN_OPENCODE_SERVICE_JSON=none \
+      PATH="$fake_path" "$BIN" pi p=flash/qwen3.8 b=qwen4/qwen4-35b --name test-pi)
+echo "start pi: $out"
+[[ "$out" == *"started pi p1"* && "$out" == *"planner=flash/qwen3.8"* &&
+   "$out" == *"builder=qwen4/qwen4-35b"* && "$out" == *"herdr brn-pi-p1 (t999)"* ]] ||
+  fail "pi start output wrong: $out"
+grep -q -- "--name brn-pi-p1" "$FAKE_HERDR_LOG" || fail "herdr run command wrong: $(cat "$FAKE_HERDR_LOG")"
+grep -q -- "--model qwen4/qwen4-35b" "$FAKE_HERDR_LOG" || fail "pi wrapper missing model: $(cat "$FAKE_HERDR_LOG")"
+grep -q -- "__finish pi p1" "$FAKE_HERDR_LOG" || fail "pi wrapper missing finish: $(cat "$FAKE_HERDR_LOG")"
+pi_bar=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none "$BIN" bar --dir "$tmp/repo" --no-color)
+echo "start bar: $pi_bar"
+[[ "$pi_bar" == *"| pi / ● p1.p"* ]] || fail "pi session not active in bar: $pi_bar"
+sess=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none "$BIN" sessions)
+[[ "$sess" == *"test-pi"* && "$sess" == *"p=flash/qwen3.8 b=qwen4/qwen4-35b"* ]] ||
+  fail "sessions listing missing started pi: $sess"
+
+out=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none PATH="$fake_path" "$BIN" p1.p msg "hello pi")
+[[ "$out" == *'delivered → pi p1.p · "hello pi"' ]] || fail "pi herdr msg failed: $out"
+grep -q -- "send --json t999 hello pi" "$FAKE_HERDR_LOG" || fail "herdr send not called: $(cat "$FAKE_HERDR_LOG")"
+grep -q '"transport":"herdr-send"' "$tmp/start-state/inbox/pi-p1.jsonl" || fail "pi herdr send transport missing"
+
+out=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none PATH="$fake_path" "$BIN" p1.b file a.txt)
+[[ "$out" == *"sent → pi p1.b · a.txt" ]] || fail "pi herdr file failed: $out"
+grep -q -- "put --json t999 $tmp/repo/a.txt" "$FAKE_HERDR_LOG" || fail "herdr put not called: $(cat "$FAKE_HERDR_LOG")"
+grep -q -- "send --json t999 File: /tmp/fake-herdr-files/a.txt" "$FAKE_HERDR_LOG" ||
+  fail "herdr file send not called: $(cat "$FAKE_HERDR_LOG")"
+grep -q '"transport":"herdr-put"' "$tmp/start-state/inbox/pi-p1.jsonl" || fail "pi herdr put transport missing"
+
+BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none "$BIN" __finish pi p1
+pi_bar_done=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none "$BIN" bar --dir "$tmp/repo" --no-color)
+[[ "$pi_bar_done" == *"| pi / ✓ p1"* ]] || fail "pi session not done in bar: $pi_bar_done"
+
+# --- herdr discovery of live claude/grok sessions (foreground cwd decides the directory)
+mkdir -p "$tmp/herdr_fake"
+cat > "$tmp/herdr_fake/ls.json" <<EOF
+{"terminals":[
+  {"address":"t5","agent":"claude-code","cwd":"/elsewhere","state":"live","status":"working"},
+  {"address":"t6","agent":"claude-code","cwd":"$tmp/repo","state":"live","status":"done"},
+  {"address":"t7","agent":"grok","cwd":"$tmp/repo","state":"live","status":"idle"},
+  {"address":"t8","agent":"opencode","cwd":"$tmp/repo","state":"live","status":"working"},
+  {"address":"t9","agent":"claude-code","cwd":"$tmp/repo","state":"live","status":"working"},
+  {"address":"t10","agent":"bash","cwd":"$tmp/repo","state":"live"}
+]}
+EOF
+cat > "$tmp/herdr_fake/t5.json" <<EOF
+{"address":"t5","cwd":"/elsewhere","state":"live","status":{"app":"claude-code","state":"working"},"title":"Claude planner","foreground":{"name":"claude","cwd":"$tmp/repo"}}
+EOF
+cat > "$tmp/herdr_fake/t6.json" <<EOF
+{"address":"t6","cwd":"$tmp/repo","state":"live","status":{"app":"claude-code","state":"done"},"title":"Claude done","foreground":{"name":"claude","cwd":"$tmp/repo"}}
+EOF
+cat > "$tmp/herdr_fake/t7.json" <<EOF
+{"address":"t7","cwd":"$tmp/repo","state":"live","status":{"app":"grok","state":"idle"},"title":"Grok idle","foreground":{"name":"grok","cwd":"$tmp/repo"}}
+EOF
+cat > "$tmp/herdr_fake/t8.json" <<EOF
+{"address":"t8","cwd":"$tmp/repo","state":"live","status":{"app":"opencode","state":"working"},"title":"OC","foreground":{"name":"opencode","cwd":"$tmp/repo"}}
+EOF
+cat > "$tmp/herdr_fake/t9.json" <<EOF
+{"address":"t9","cwd":"$tmp/repo","state":"live","status":{"app":"claude-code","state":"working"},"title":"Claude elsewhere","foreground":{"name":"claude","cwd":"/tmp"}}
+EOF
+mkdir -p "$tmp/empty-state2"
+hd_base=(BRN_STATE_DIR="$tmp/empty-state2" BRN_OPENCODE_DB=none BRN_OPENCODE_SERVICE_JSON=none BRN_HERDR_DISCOVERY=1 FAKE_HERDR_DIR="$tmp/herdr_fake" PATH="$fake_path")
+cd "$tmp/repo"
+hd_bar=$(env "${hd_base[@]}" "$BIN" bar --dir "$tmp/repo" --no-color)
+echo "herdr bar: $hd_bar"
+[[ "$hd_bar" == *"claude / ● c1.p / ✓ c2"* && "$hd_bar" == *"grok / ● g1.p"* ]] ||
+  fail "herdr discovery bar wrong: $hd_bar"
+[[ "$hd_bar" != *"opencode /"* && "$hd_bar" != *"c3"* && "$hd_bar" != *"g2"* ]] ||
+  fail "herdr discovery included unwanted sessions: $hd_bar"
+hd_sessions=$(env "${hd_base[@]}" "$BIN" sessions)
+[[ "$hd_sessions" == *"Claude planner"* && "$hd_sessions" == *"Grok idle"* && "$hd_sessions" == *"Claude done"* ]] ||
+  fail "herdr sessions listing wrong: $hd_sessions"
+: > "$FAKE_HERDR_LOG"
+out=$(env "${hd_base[@]}" "$BIN" c1.p msg "hello claude")
+[[ "$out" == *'delivered → claude c1.p · "hello claude"' ]] || fail "herdr claude msg failed: $out"
+grep -q -- "send --json t5 hello claude" "$FAKE_HERDR_LOG" || fail "herdr claude send missing: $(cat "$FAKE_HERDR_LOG")"
+grep -q '"transport":"herdr-send"' "$tmp/empty-state2/inbox/claude-c1.jsonl" ||
+  fail "herdr claude delivery transport missing"
+echo hdfile > hd.txt
+out=$(env "${hd_base[@]}" "$BIN" c1.p file hd.txt)
+[[ "$out" == *"sent → claude c1.p · hd.txt" ]] || fail "herdr claude file failed: $out"
+grep -q -- "put --json t5 $tmp/repo/hd.txt" "$FAKE_HERDR_LOG" || fail "herdr claude put missing"
+grep -q '"transport":"herdr-put"' "$tmp/empty-state2/inbox/claude-c1.jsonl" ||
+  fail "herdr claude put transport missing"
+
+# --- starting opencode through brn (fake opencode API + fake herdr)
+cat > "$tmp/fake_start_api.py" <<'PY'
+import base64, http.server, json, sys
+out_path, port_file = sys.argv[1], sys.argv[2]
+kept = []
+class H(http.server.BaseHTTPRequestHandler):
+    def _send(self, code, payload=b''):
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        if payload:
+            self.wfile.write(payload)
+    def do_POST(self):
+        n = int(self.headers.get('Content-Length', '0'))
+        raw = self.rfile.read(n).decode() if n else ''
+        body = json.loads(raw) if raw else None
+        kept.append({'path': self.path, 'auth': self.headers.get('Authorization'), 'body': body})
+        open(out_path, 'w').write(json.dumps(kept))
+        if self.path == '/api/session':
+            self._send(200, b'{"data":{"id":"ses_brn_new"}}')
+        elif self.path.endswith('/prompt'):
+            self._send(200, b'{"data":{"id":"msg_x"}}')
+        else:
+            self._send(204)
+    def log_message(self, *a):
+        pass
+srv = http.server.HTTPServer(('127.0.0.1', 0), H)
+open(port_file, 'w').write(str(srv.server_address[1]))
+for _ in range(7):
+    srv.handle_request()
+PY
+python3 "$tmp/fake_start_api.py" "$tmp/start_api_req.json" "$tmp/start_api_port" &
+start_api_pid=$!
+for _ in $(seq 1 200); do [ -s "$tmp/start_api_port" ] && break; sleep 0.02; done
+cat > "$tmp/start-service.json" <<EOF
+{"url":"http://127.0.0.1:$(cat "$tmp/start_api_port")","password":"secret"}
+EOF
+: > "$FAKE_HERDR_LOG"
+out=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none BRN_OPENCODE_SERVICE_JSON="$tmp/start-service.json" \
+      PATH="$fake_path" "$BIN" opencode p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5 --name oc-test)
+echo "start oc: $out"
+[[ "$out" == *"started opencode o1"* && "$out" == *"herdr brn-opencode-o1 (t999)"* ]] ||
+  fail "opencode start output wrong: $out"
+grep -q -- "OPENCODE_CONFIG_CONTENT=" "$FAKE_HERDR_LOG" || fail "opencode start missing config env"
+grep -q -- "--session ses_brn_new" "$FAKE_HERDR_LOG" || fail "opencode start missing session flag"
+grep -q -- "__finish opencode o1" "$FAKE_HERDR_LOG" || fail "opencode start missing finish"
+oc_bar=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none "$BIN" bar --dir "$tmp/repo" --no-color)
+[[ "$oc_bar" == *"opencode / ● o1.p"* && "$oc_bar" == *"pi / ✓ p1"* ]] ||
+  fail "opencode started session wrong in bar: $oc_bar"
+out=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none BRN_OPENCODE_SERVICE_JSON="$tmp/start-service.json" \
+      "$BIN" o1.p msg "hello oc")
+[[ "$out" == *'delivered → opencode o1.p · "hello oc"' ]] || fail "opencode role msg failed: $out"
+out=$(BRN_STATE_DIR="$tmp/start-state" BRN_OPENCODE_DB=none BRN_OPENCODE_SERVICE_JSON="$tmp/start-service.json" \
+      "$BIN" o1.b file a.txt)
+[[ "$out" == *"sent → opencode o1.b · a.txt" ]] || fail "opencode role file failed: $out"
+wait "$start_api_pid" || true
+start_api_pid=""
+python3 - "$tmp/start_api_req.json" "$tmp/repo/a.txt" <<'PY'
+import json, sys
+reqs = json.load(open(sys.argv[1]))
+assert len(reqs) == 7, len(reqs)
+create, a1, m1, p1, a2, m2, p2 = reqs
+assert create['path'] == '/api/session', create
+assert create['body']['title'] == 'oc-test', create
+assert create['body']['location']['directory'].endswith('/repo'), create
+assert a1['body'] == {'agent': 'plan'}, a1
+assert m1['body'] == {'model': {'providerID': 'opencode-go', 'id': 'glm-5.4'}}, m1
+assert p1['body'] == {'text': 'hello oc', 'delivery': 'queue'}, p1
+assert a2['body'] == {'agent': 'build'}, a2
+assert m2['body'] == {'model': {'providerID': 'opencode-go', 'id': 'claude-sonnet-5'}}, m2
+assert p2['body']['text'] == 'a.txt', p2
+assert p2['body']['delivery'] == 'queue', p2
+assert p2['body']['files'][0]['uri'].startswith('file:///'), p2
+PY
+
+# --- CLI surface
+"$BIN" --help >/dev/null
+"$BIN" -j | grep -q '"name": "file"' || fail "-j missing file command"
+"$BIN" -j | grep -q '"name": "msg"' || fail "-j missing msg command"
+"$BIN" -j | grep -q '"name": "opencode"' || fail "-j missing start harnesses"
+"$BIN" sessions | grep -q "opencode" || fail "sessions listing missing harness"
+
+# --- width compression + right-aligned help hint
+narrow=$("$BIN" bar --dir "$tmp/repo" --no-color --width 48)
+echo "narrow: $narrow"
+[[ "$narrow" == *"+"* ]] || fail "narrow bar did not fold harnesses: $narrow"
+wide=$("$BIN" bar --dir "$tmp/repo" --no-color --width 120)
+python3 - "$wide" <<'PY'
+import sys
+line = sys.argv[1]
+assert line.endswith('brn -h'), line
+assert len(line) == 120, (len(line), line)
+PY
+[[ "$wide" == *"brn -h" ]] || fail "right help missing: $wide"
+color_wide=$(FORCE_COLOR=1 "$BIN" bar --dir "$tmp/repo" --width 120)
+python3 - "$color_wide" <<'PY'
+import re, sys
+line = sys.argv[1]
+plain = re.sub(r'\x1b\[[0-9;]*m', '', line)
+assert plain.endswith('brn -h'), plain
+assert len(plain) == 120, (len(plain), plain)
+PY
+piped=$("$BIN" bar --dir "$tmp/repo" --no-color)
+[[ "$piped" == *"  brn -h" ]] || fail "piped bar missing help hint: $piped"
+
+# --- bare invocation renders bar (plain when piped)
+bare=$(cd "$tmp/repo" && "$BIN")
+[[ "$bare" == *"feat/status-bar"* ]] || fail "bare brn did not render bar: $bare"
+
+echo "smoke: ok"

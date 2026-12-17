@@ -1,0 +1,59 @@
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace brn {
+
+struct Session {
+    std::string harness;
+    std::string id;
+    std::string role{"p"};
+    std::string status{"active"};  // "active" or "done"
+    std::string label;
+    std::string external_id;  // native id in the harness, e.g. opencode's ses_...
+    std::string planner_model;  // model shorthand used for the planner role
+    std::string builder_model;  // model shorthand used for the builder role
+    std::string terminal;       // herdr terminal address for sessions started by brn
+};
+
+struct StatePaths {
+    std::filesystem::path root;
+    std::filesystem::path sessions;
+    std::filesystem::path inbox;
+};
+
+StatePaths state_paths();
+
+/// Load registered `*.session` files plus auto-discovered opencode sessions for `dir`.
+std::vector<Session> load_sessions(const StatePaths& paths, const std::filesystem::path& dir = ".");
+std::optional<Session> find_session_by_id(const std::vector<Session>& sessions, const std::string& id);
+
+/// Parse "<session>.<role>" (for example "o1.p") into its parts.
+std::pair<std::string, std::string> parse_target(const std::string& target);
+
+/// Persist a registry session file for sessions started by brn.
+void save_session(const StatePaths& paths, const Session& session);
+/// Mark a registered session done (used by the launcher wrapper on exit).
+void finish_session(const StatePaths& paths, const std::string& harness, const std::string& id);
+
+/// Minimal opencode HTTP API helpers (backed by the running opencode service).
+bool opencode_create_session(const std::string& title, const std::filesystem::path& dir,
+                             std::string& id_out, std::string& error);
+bool opencode_switch_role(const Session& session, const std::string& role, std::string& error);
+
+int harness_rank(const std::string& name);
+std::string harness_abbr(const std::string& name);
+/// 256/truecolor SGR fragment, e.g. "38;2;122;162;247".
+std::string harness_sgr(const std::string& name);
+
+/// Append a delivery record to the session's inbox and print nothing.
+void deliver(const StatePaths& paths, const Session& session, const std::string& target,
+             const std::string& kind, const std::string& value);
+
+std::string trim(std::string value);
+std::string json_escape(const std::string& value);
+
+}  // namespace brn

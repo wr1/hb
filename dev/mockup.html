@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>brn · agent status bar — mockup</title>
+<style>
+/* ------------------------------------------------------------------ tokens */
+:root {
+  --bg: #070a13;
+  --bg-glow-1: rgba(122, 162, 247, .16);
+  --bg-glow-2: rgba(224, 175, 104, .10);
+  --panel: rgba(15, 22, 38, .78);
+  --panel-solid: #0d1424;
+  --line: #1c2940;
+  --line-2: #2b3b5c;
+  --fg: #dbe4ff;
+  --muted: #8a9abc;
+  --faint: #5b6a8c;
+
+  --sky: #7aa2f7;
+  --star: #e0af68;
+  --green: #9ece6a;
+  --red: #f7768e;
+  --purple: #bb9af7;
+  --cyan: #7dcfff;
+  --orange: #ff9e64;
+
+  --term-bg: #090d18;
+  --term-caption: #0e1526;
+  --term-fg: #c6d0ec;
+  --term-dim: #66769b;
+
+  --bar-bg: #0e1628;
+  --bar-top: #1a2742;
+  --bar-fg: #c8d3f5;
+  --bar-muted: #6f80a6;
+  --bar-sep: #33425f;
+  --bar-dirty: #e0af68;
+  --bar-ahead: #7dcfff;
+  --bar-behind: #f7768e;
+  --bar-good: #9ece6a;
+
+  --chip-bg: rgba(122, 162, 247, .08);
+  --chip-border: #2a3a5d;
+  --chip-active-bg: rgba(224, 175, 104, .10);
+  --chip-active-border: rgba(224, 175, 104, .48);
+  --chip-done-bg: rgba(158, 206, 106, .07);
+  --chip-done-border: rgba(158, 206, 106, .34);
+
+  --shadow: 0 24px 70px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .04) inset;
+  --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root[data-theme="light"] {
+  --bg: #edf1f8;
+  --bg-glow-1: rgba(47, 111, 237, .10);
+  --bg-glow-2: rgba(176, 112, 10, .08);
+  --panel: rgba(255, 255, 255, .82);
+  --panel-solid: #ffffff;
+  --line: #d5ddec;
+  --line-2: #b9c5dc;
+  --fg: #17213b;
+  --muted: #576584;
+  --faint: #8391ac;
+
+  --sky: #2f6fed;
+  --star: #a9690b;
+  --green: #2f8a4f;
+  --red: #c93b5c;
+  --purple: #7a52c7;
+  --cyan: #147e9c;
+  --orange: #c2591d;
+
+  --term-bg: #fbfcff;
+  --term-caption: #eef2f9;
+  --term-fg: #27324e;
+  --term-dim: #7a88a6;
+
+  --bar-bg: #e8eef8;
+  --bar-top: #c8d4e8;
+  --bar-fg: #1b2744;
+  --bar-muted: #647499;
+  --bar-sep: #a8b6d0;
+  --bar-dirty: #9a5f08;
+  --bar-ahead: #126f8a;
+  --bar-behind: #bc3353;
+  --bar-good: #2c7f4a;
+
+  --chip-bg: rgba(47, 111, 237, .07);
+  --chip-border: #b8c6e2;
+  --chip-active-bg: rgba(169, 105, 11, .10);
+  --chip-active-border: rgba(169, 105, 11, .45);
+  --chip-done-bg: rgba(47, 138, 79, .08);
+  --chip-done-border: rgba(47, 138, 79, .35);
+
+  --shadow: 0 22px 55px rgba(32, 48, 84, .16), 0 1px 0 rgba(255, 255, 255, .8) inset;
+}
+
+/* -------------------------------------------------------------------- base */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 12% -8%, var(--bg-glow-1), transparent 65%),
+    radial-gradient(760px 380px at 92% 2%, var(--bg-glow-2), transparent 65%),
+    var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+code, kbd, .mono { font-family: var(--mono); }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; border-radius: 6px; }
+
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+
+/* ------------------------------------------------------------------ header */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 18px 0 6px;
+}
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-mark {
+  display: grid; place-items: center;
+  width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(150deg, rgba(122,162,247,.22), rgba(224,175,104,.12));
+  border: 1px solid var(--line-2);
+  color: var(--star); font-size: 17px;
+  box-shadow: 0 0 22px rgba(224, 175, 104, .14);
+}
+.brand h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: .01em; }
+.brand p { margin: 0; font-size: 12px; color: var(--muted); }
+.theme-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 12px; border-radius: 9px;
+  border: 1px solid var(--line-2); background: var(--panel); color: var(--fg);
+  font-size: 12.5px; font-weight: 550;
+  transition: border-color .15s, background .15s, transform .1s;
+}
+.theme-btn:hover { border-color: var(--sky); }
+.theme-btn:active { transform: translateY(1px); }
+
+/* -------------------------------------------------------------------- intro */
+.intro { padding: 34px 0 26px; max-width: 760px; }
+.kicker {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 11px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--star);
+}
+.kicker::before { content: ""; width: 18px; height: 1px; background: var(--star); opacity: .7; }
+.intro h2 {
+  margin: 12px 0 10px; font-size: clamp(26px, 4vw, 40px); line-height: 1.08;
+  letter-spacing: -.025em; font-weight: 680;
+}
+.intro h2 span { color: var(--muted); font-weight: 480; }
+.intro p { margin: 0; color: var(--muted); max-width: 64ch; font-size: 14.5px; }
+.intro p code {
+  font-size: 12.5px; padding: 1px 6px; border-radius: 5px;
+  background: var(--chip-bg); border: 1px solid var(--chip-border); color: var(--fg);
+}
+
+/* --------------------------------------------------------------- workspace */
+.workspace {
+  display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 24px;
+  align-items: start;
+}
+.stage { min-width: 0; }
+.stage-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 10px; flex-wrap: wrap;
+}
+.stage-title { font-size: 12px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.width-switch {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.width-switch button {
+  border: 0; background: transparent; color: var(--muted);
+  padding: 5px 9px; border-radius: 7px; font: 600 11.5px var(--mono);
+  white-space: nowrap;
+}
+.width-switch button:hover { color: var(--fg); }
+.width-switch button.is-on { background: var(--chip-bg); color: var(--fg); box-shadow: 0 0 0 1px var(--chip-border) inset; }
+
+.terminal-box { display: flex; justify-content: center; }
+.terminal {
+  width: min(100%, var(--term-width, 86ch));
+  background: var(--term-bg);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  font: 13px/1.55 var(--mono);
+  transition: width .28s cubic-bezier(.2, .7, .2, 1);
+}
+.term-caption {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; background: var(--term-caption);
+  border-bottom: 1px solid var(--line);
+  color: var(--term-dim); font-size: 11.5px; white-space: nowrap; overflow: hidden;
+}
+.term-dots { display: inline-flex; gap: 5px; flex: none; }
+.term-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); display: block; }
+.term-dots i:nth-child(1) { background: #f7768e; opacity: .8; }
+.term-dots i:nth-child(2) { background: #e0af68; opacity: .8; }
+.term-dots i:nth-child(3) { background: #9ece6a; opacity: .8; }
+.term-caption .path { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.term-caption .dims { flex: none; color: var(--faint); }
+
+.term-body { padding: 14px 16px 12px; overflow-x: auto; }
+.term-line { white-space: pre; color: var(--term-fg); min-height: 1.55em; }
+.term-line.dim { color: var(--term-dim); }
+.term-line .prompt { color: var(--star); user-select: none; }
+.term-line .out { color: var(--term-dim); }
+.g-warn { color: var(--star); }
+.g-new { color: var(--purple); }
+.g-ok { color: var(--green); }
+.g-info { color: var(--sky); }
+.term-line .cmd-echo { color: var(--term-fg); }
+.caret {
+  display: inline-block; width: 7px; height: 1.05em; margin-left: 2px;
+  vertical-align: text-bottom; background: var(--star);
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+.term-log .caret-err { color: var(--red); }
+
+/* --------------------------------------------------------------- statusbar */
+.bar-shell { container-type: inline-size; width: 100%; }
+.statusbar {
+  display: flex; align-items: stretch; min-height: 34px;
+  background: var(--bar-bg);
+  border-top: 1px solid var(--bar-top);
+  color: var(--bar-fg);
+  font: 500 12.5px/1 var(--mono);
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: none;
+}
+.seg {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 10px; min-width: 0; height: 34px;
+}
+.sep {
+  display: flex; align-items: center; color: var(--bar-sep);
+  font-size: 12px; padding: 0 1px; flex: none;
+  opacity: .85;
+}
+.seg-path { color: var(--bar-fg); gap: 0; }
+.seg-path .hop { color: var(--bar-muted); }
+.seg-path .hop.one { color: var(--star); }
+.seg-path .slash { color: var(--bar-sep); margin: 0 1px; }
+.seg-path .dirname { font-weight: 650; }
+
+.seg-branch { gap: 5px; color: var(--bar-fg); min-width: 0; }
+.seg-branch .b-icon { flex: none; color: var(--sky); display: inline-flex; }
+.seg-branch .b-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.seg-git { gap: 7px; }
+.seg-git .dirty { display: inline-flex; align-items: center; gap: 4px; color: var(--bar-dirty); }
+.seg-git .dirty .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; }
+.seg-git .ahead { color: var(--bar-ahead); }
+.seg-git .behind { color: var(--bar-behind); }
+.seg-git .clean { color: var(--bar-good); }
+
+.seg-harnesses { gap: 0; padding: 0 4px; flex: 1; min-width: 0; overflow: hidden; }
+.harness { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; min-width: 0; }
+.h-name { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; letter-spacing: .01em; }
+.h-name .h-mark { width: 6px; height: 6px; border-radius: 2px; background: var(--h-color, var(--sky)); display: inline-block; flex: none; box-shadow: 0 0 8px color-mix(in srgb, var(--h-color, var(--sky)) 55%, transparent); }
+.h-abbr { display: none; font-weight: 650; color: var(--h-color, var(--sky)); letter-spacing: .04em; }
+.h-slash { color: var(--bar-sep); margin: 0 1px; }
+
+.session {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 6px; border-radius: 5px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  font-weight: 600; letter-spacing: .01em;
+  flex: none;
+}
+.session .sid { font-variant-numeric: tabular-nums; }
+.session .role { color: var(--bar-muted); font-weight: 500; margin-left: -3px; }
+.session.is-active {
+  border-color: var(--chip-active-border); background: var(--chip-active-bg);
+  cursor: pointer;
+}
+.session.is-active:hover { box-shadow: 0 0 0 1px var(--chip-active-border) inset, 0 0 14px rgba(224, 175, 104, .18); }
+.session.is-active.is-selected {
+  box-shadow: 0 0 0 1px var(--star), 0 0 16px rgba(224, 175, 104, .28);
+  border-color: var(--star);
+}
+.session.is-done { border-color: var(--chip-done-border); background: var(--chip-done-bg); color: var(--bar-muted); cursor: default; }
+.session.is-done .sid { color: var(--bar-fg); opacity: .72; }
+
+.glyph { display: inline-flex; flex: none; }
+.glyph.active { align-items: flex-end; justify-content: center; width: 9px; height: 10px; gap: 1.5px; }
+.glyph.active i {
+  display: block; width: 2px; border-radius: 1px; background: var(--star);
+  transform-origin: bottom; height: 100%;
+  animation: eq 850ms ease-in-out infinite;
+}
+.glyph.active i:nth-child(1) { height: 40%; animation-delay: -320ms; }
+.glyph.active i:nth-child(2) { height: 72%; animation-delay: -160ms; }
+.glyph.active i:nth-child(3) { height: 100%; animation-delay: 0ms; }
+@keyframes eq { 0%, 100% { transform: scaleY(.3); opacity: .6; } 50% { transform: scaleY(1); opacity: 1; } }
+.glyph.done { align-items: center; justify-content: center; width: 9px; height: 10px; color: var(--bar-good); font-size: 11px; font-weight: 800; }
+
+.overflow-pill {
+  display: none; align-items: center; padding: 0 8px;
+  color: var(--bar-muted); font-weight: 600; font-size: 11.5px;
+}
+
+/* responsive compression inside the bar */
+@container (max-width: 790px) {
+  .opt-role { display: none; }
+  .opt-dirty { display: none; }
+}
+@container (max-width: 640px) {
+  .h-full { display: none; }
+  .h-abbr { display: inline; }
+  .seg-git { gap: 5px; }
+}
+@container (max-width: 560px) {
+  .h-claude { display: none; }
+  .h-claude + .h-slash, .h-claude + .overflow-pill { margin-left: 0; }
+  .overflow-pill { display: inline-flex; }
+  .seg { padding: 0 7px; }
+}
+@container (max-width: 450px) {
+  .p-hop { display: none; }
+  .seg-branch .b-name { max-width: 6ch; }
+  .seg-branch .b-icon { display: none; }
+  .seg-harnesses { padding: 0 1px; }
+  .harness { padding: 0 4px; }
+  .session { padding: 3px 4px; }
+}
+
+.stage-foot {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin-top: 12px; color: var(--muted); font-size: 12.5px; text-align: center;
+  flex-wrap: wrap;
+}
+.legend-dot {
+  width: 7px; height: 7px; border-radius: 50%; display: inline-block;
+  background: var(--star); margin-right: 4px;
+}
+.legend-dot.done { background: var(--green); }
+
+/* ------------------------------------------------------------------ cards */
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  backdrop-filter: blur(10px);
+}
+.card-eyebrow {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase;
+  color: var(--star); margin-bottom: 6px;
+}
+.composer h3 { margin: 0 0 3px; font-size: 17px; letter-spacing: -.01em; }
+.composer .sub { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; }
+
+.target-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 10px; border-radius: 10px;
+  background: var(--chip-bg); border: 1px solid var(--chip-border);
+  margin-bottom: 14px;
+}
+.target-chip { display: inline-flex; align-items: center; gap: 7px; font: 650 13px var(--mono); }
+.target-chip .arrow { color: var(--bar-muted); font-weight: 500; }
+.target-desc { font-size: 11.5px; color: var(--muted); text-align: right; line-height: 1.25; }
+
+.tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+  padding: 3px; border-radius: 10px; background: var(--chip-bg);
+  border: 1px solid var(--chip-border); margin-bottom: 13px;
+}
+.tab {
+  border: 0; background: transparent; color: var(--muted);
+  padding: 6px 8px; border-radius: 7px; font: 600 12px var(--mono);
+  white-space: nowrap;
+}
+.tab:hover { color: var(--fg); }
+.tab.is-on { background: var(--panel-solid); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.2), 0 0 0 1px var(--line) inset; }
+
+.field-label {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 5px;
+}
+.field-label .opt { font-weight: 450; color: var(--faint); font-size: 11px; }
+.text-input {
+  width: 100%; padding: 9px 10px; border-radius: 9px;
+  background: var(--term-bg); border: 1px solid var(--line-2);
+  font: 12.5px/1.45 var(--mono); color: var(--fg);
+  transition: border-color .15s, box-shadow .15s;
+}
+.text-input:focus { outline: none; border-color: var(--sky); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sky) 22%, transparent); }
+.quick-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.quick-chip {
+  border: 1px solid var(--chip-border); background: transparent; color: var(--muted);
+  border-radius: 999px; padding: 3px 9px; font: 500 11px var(--mono);
+}
+.quick-chip:hover { color: var(--fg); border-color: var(--sky); }
+
+.cmd-preview {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 14px; padding: 10px 11px; border-radius: 10px;
+  background: var(--term-bg); border: 1px solid var(--line-2);
+  min-width: 0;
+}
+.cmd-preview .dollar { color: var(--star); font: 600 12px var(--mono); flex: none; }
+.cmd-preview code {
+  flex: 1; min-width: 0; font-size: 12px; color: var(--term-fg);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.copy-btn {
+  flex: none; border: 1px solid var(--chip-border); background: var(--chip-bg);
+  color: var(--muted); border-radius: 7px; padding: 4px 8px; font: 600 11px var(--sans);
+}
+.copy-btn:hover { color: var(--fg); border-color: var(--sky); }
+
+.actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.btn-primary {
+  border: 0; border-radius: 9px; padding: 8px 14px;
+  background: linear-gradient(180deg, #8fb4ff, #6c94ee);
+  color: #071021; font-weight: 700; font-size: 12.5px;
+  box-shadow: 0 6px 18px rgba(122, 162, 247, .28);
+  transition: transform .1s, filter .15s;
+}
+:root[data-theme="light"] .btn-primary { background: linear-gradient(180deg, #4b82f2, #2f66d8); color: #fff; }
+.btn-primary:hover { filter: brightness(1.07); }
+.btn-primary:active { transform: translateY(1px); }
+.actions .hint { font-size: 11.5px; color: var(--faint); }
+
+/* ---------------------------------------------------------------- sections */
+.section { padding-top: 42px; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+.section-head h3 { margin: 0; font-size: 19px; letter-spacing: -.015em; }
+.section-head p { margin: 0; color: var(--muted); font-size: 12.5px; }
+
+.anatomy { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.anat-card { padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); min-width: 0; }
+.anat-card .token {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font: 600 12px var(--mono); color: var(--bar-fg);
+  margin-bottom: 8px; min-height: 24px;
+}
+.anat-card .token .slash { color: var(--bar-sep); }
+.anat-card .token .muted { color: var(--muted); }
+.anat-card .token .session { padding: 2px 5px; font-size: 11.5px; }
+.anat-card .token .harness-name { color: var(--sky); font-weight: 650; }
+.anat-card .num { font: 700 10px var(--mono); color: var(--star); letter-spacing: .08em; margin-bottom: 4px; }
+.anat-card h4 { margin: 0 0 3px; font-size: 13px; }
+.anat-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.anat-card code { font-size: 11px; color: var(--fg); }
+
+/* variations */
+.variations { display: grid; gap: 10px; }
+.var-row {
+  display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: center;
+  padding: 12px 14px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.var-meta h4 { margin: 0 0 2px; font-size: 13px; }
+.var-meta p { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.var-preview { min-width: 0; overflow-x: auto; border-radius: 8px; border: 1px solid var(--line-2); }
+.var-preview .statusbar { border-top: 0; }
+.var-preview.narrow { width: 48ch; max-width: 100%; font-size: 12.5px; }
+
+/* cli section */
+.cli-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 16px; }
+.cli-card { padding: 16px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); min-width: 0; }
+.cli-card h4 { margin: 0 0 10px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.cmd-list { display: grid; gap: 8px; }
+.cmd-line { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 9px; background: var(--term-bg); border: 1px solid var(--line-2); overflow-x: auto; }
+.cmd-line .dollar { color: var(--star); font: 600 12px var(--mono); }
+.cmd-line code { font-size: 12px; white-space: nowrap; }
+.cmd-line .arg { color: var(--star); }
+.cmd-line .sub { color: var(--sky); font-weight: 650; }
+.cmd-line .tok { color: var(--purple); }
+.cli-note { margin: 11px 0 0; color: var(--muted); font-size: 12px; }
+.cli-note code { font-size: 11.5px; color: var(--fg); }
+.tree {
+  margin: 0; padding: 12px 14px; border-radius: 9px; background: var(--term-bg);
+  border: 1px solid var(--line-2); color: var(--term-fg);
+  font: 12px/1.65 var(--mono); overflow-x: auto;
+}
+.tree .t-dim { color: var(--term-dim); }
+.tree .t-cmd { color: var(--sky); font-weight: 600; }
+.tree .t-arg { color: var(--star); }
+.tree .t-key { color: var(--purple); }
+
+footer { margin-top: 46px; padding: 20px 0 34px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+footer code { color: var(--muted); }
+
+/* -------------------------------------------------------------- responsive */
+@media (max-width: 1060px) {
+  .workspace { grid-template-columns: 1fr; }
+  .composer { max-width: 560px; }
+  .anatomy { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .wrap { padding: 0 16px; }
+  .anatomy { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .var-row { grid-template-columns: 1fr; gap: 10px; }
+  .cli-grid { grid-template-columns: 1fr; }
+  .term-body { padding: 12px; font-size: 12px; }
+  .terminal { font-size: 12px; }
+}
+@media (max-width: 480px) {
+  .anatomy { grid-template-columns: 1fr; }
+  .topbar { align-items: flex-start; }
+  .width-switch button { padding: 5px 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">✦</div>
+      <div>
+        <h1>brn · agent status bar</h1>
+        <p>starlight-style bar mockup · spec <code>dev/spec.md</code></p>
+      </div>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle color theme">
+      <span id="themeIcon" aria-hidden="true">☀</span><span id="themeLabel">Light mode</span>
+    </button>
+  </header>
+
+  <section class="intro">
+    <div class="kicker">Mockup v0.1 · iterate the look</div>
+    <h2>Every harness, every session,<br><span>one line at the bottom.</span></h2>
+    <p>
+      A terminal status bar for agent work: directory, git state, and each harness’s sessions —
+      then hand a file or a message to a session’s planner with
+      <code>brn o1.p file …</code> or <code>brn o1.p msg …</code>.
+    </p>
+  </section>
+
+  <!-- ============================================================ workspace -->
+  <section class="workspace">
+    <div class="stage">
+      <div class="stage-head">
+        <span class="stage-title">Live preview</span>
+        <div class="width-switch" id="widthSwitch" role="group" aria-label="Preview terminal width">
+          <button type="button" data-w="104ch" class="is-on">104ch</button>
+          <button type="button" data-w="86ch">86ch</button>
+          <button type="button" data-w="66ch">66ch</button>
+          <button type="button" data-w="48ch">48ch</button>
+        </div>
+      </div>
+
+      <div class="terminal-box">
+        <div class="terminal" id="terminal" style="--term-width: 86ch">
+          <div class="term-caption">
+            <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="path">bash — ~/p/barness — feat/status-bar</span>
+            <span class="dims" id="termDims">86 × 24</span>
+          </div>
+          <div class="term-body">
+            <div class="term-line dim">~/p/barness on feat/status-bar</div>
+            <div class="term-line"><span class="prompt">$</span> vim src/status_bar.cpp</div>
+            <div class="term-line"><span class="prompt">$</span> git status -sb</div>
+            <div class="term-line out">## feat/status-bar...origin/feat/status-bar [ahead 2, behind 1]</div>
+            <div class="term-line out"><span class="g-warn"> M</span> src/status_bar.cpp</div>
+            <div class="term-line out"><span class="g-warn"> M</span> dev/spec.md</div>
+            <div class="term-line out"><span class="g-new">??</span> dev/mockup.html</div>
+            <div id="termLog"></div>
+            <div class="term-line" id="livePromptLine"><span class="prompt">$</span> <span id="promptCmd" class="cmd-echo"></span><span class="caret" aria-hidden="true"></span></div>
+          </div>
+          <div class="bar-shell" id="liveBarShell">
+            <div class="statusbar" id="liveBar" role="group" aria-label="Agent status bar"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-foot">
+        <span><i class="legend-dot"></i>click an active session to retarget <code>brn</code></span>
+        <span><i class="legend-dot done"></i>green ✓ means done</span>
+      </div>
+    </div>
+
+    <!-- composer -->
+    <aside class="card composer" aria-label="brn command composer">
+      <div class="card-eyebrow">Workflow</div>
+      <h3>Send to a session</h3>
+      <p class="sub">After editing a file, hand it to the planner — or pass a message.</p>
+
+      <div class="target-row">
+        <span class="target-chip" id="targetChip"></span>
+        <span class="target-desc" id="targetDesc"></span>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Command kind">
+        <button class="tab is-on" type="button" role="tab" data-mode="file" aria-selected="true">file &lt;filename&gt;</button>
+        <button class="tab" type="button" role="tab" data-mode="msg" aria-selected="false">msg &lt;message&gt;</button>
+      </div>
+
+      <div id="filePane">
+        <label class="field-label" for="fileInput"><span>Filename</span><span class="opt">path sent to planner</span></label>
+        <input class="text-input" id="fileInput" type="text" value="src/status_bar.cpp" spellcheck="false" autocomplete="off">
+        <div class="quick-chips" id="fileChips">
+          <button class="quick-chip" type="button">src/status_bar.cpp</button>
+          <button class="quick-chip" type="button">dev/spec.md</button>
+          <button class="quick-chip" type="button">dev/mockup.html</button>
+        </div>
+      </div>
+
+      <div id="msgPane" hidden>
+        <label class="field-label" for="msgInput"><span>Message</span><span class="opt">quoted automatically</span></label>
+        <input class="text-input" id="msgInput" type="text" value="check the narrow bar layout" spellcheck="false" autocomplete="off">
+      </div>
+
+      <div class="cmd-preview">
+        <span class="dollar" aria-hidden="true">$</span>
+        <code id="cmdPreview"></code>
+        <button class="copy-btn" id="copyBtn" type="button">Copy</button>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="runBtn" type="button">Run command</button>
+        <span class="hint">mockup only — nothing is sent</span>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ============================================================== anatomy -->
+  <section class="section" aria-labelledby="anatomyTitle">
+    <div class="section-head">
+      <h3 id="anatomyTitle">Anatomy of the bar</h3>
+      <p>Left to right, matching the spec.</p>
+    </div>
+    <div class="anatomy">
+      <article class="anat-card">
+        <div class="num">01</div>
+        <div class="token"><span class="hop one" style="color:var(--star)">~</span><span class="slash">/</span><span class="hop" style="color:var(--muted)">p</span><span class="slash">/</span><strong>barness</strong></div>
+        <h4>Path</h4>
+        <p>Two one-char hops (<code>~</code>, <code>p</code>) then the directory name. Enough context, tiny footprint.</p>
+      </article>
+      <article class="anat-card">
+        <div class="num">02</div>
+        <div class="token"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5 2.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm6-5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM5 5.5v5m0-2.2c0-1.4 1.1-2.3 2.5-2.3H9a2 2 0 0 0 2-2" stroke="var(--sky)" stroke-width="1.5" stroke-linecap="round"/></svg>feat/status-bar</div>
+        <h4>Branch</h4>
+        <p>Current git branch. Ellipsizes when narrow; detached HEAD shows a short hash instead.</p>
+      </article>
+      <article class="anat-card">
+        <div class="num">03</div>
+        <div class="token"><span style="color:var(--bar-dirty)">● 3</span><span style="color:var(--bar-ahead)">↑2</span><span style="color:var(--bar-behind)">↓1</span></div>
+        <h4>Status</h4>
+        <p>Working-tree changes plus commits ahead <code>↑n</code> or behind <code>↓n</code> upstream. Clean &amp; synced → <code>✓ clean</code>.</p>
+      </article>
+      <article class="anat-card">
+        <div class="num">04</div>
+        <div class="token"><span class="harness-name">opencode</span><span class="slash">/</span><span class="session is-active"><span class="glyph active"><i></i><i></i><i></i></span><span class="sid">o1</span><span class="role">.p</span></span><span class="slash">/</span><span class="session is-done"><span class="glyph done">✓</span><span class="sid">o2</span></span></div>
+        <h4>Harness</h4>
+        <p>One group per harness — opencode, pi, claude, codex, grok… Sessions separated by <code>/</code>, groups by <code>|</code>.</p>
+      </article>
+      <article class="anat-card">
+        <div class="num">05</div>
+        <div class="token"><span class="session is-active"><span class="glyph active"><i></i><i></i><i></i></span><span class="sid">o1</span><span class="role">.p</span></span></div>
+        <h4>Session</h4>
+        <p>Session id, here <code>o1</code>; <code>.p</code> is its planner role. Active = herdr-style animated bars, done = green <code>✓</code>.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- =========================================================== variations -->
+  <section class="section" aria-labelledby="varTitle">
+    <div class="section-head">
+      <h3 id="varTitle">State variations</h3>
+      <p>Same renderer, different repos and session activity.</p>
+    </div>
+    <div class="variations" id="variations"></div>
+  </section>
+
+  <!-- ================================================================== cli -->
+  <section class="section" aria-labelledby="cliTitle">
+    <div class="section-head">
+      <h3 id="cliTitle">The <code>brn</code> surface</h3>
+      <p>Commands for the build (treeparsepp).</p>
+    </div>
+    <div class="cli-grid">
+      <div class="cli-card">
+        <h4>Command shapes</h4>
+        <div class="cmd-list">
+          <div class="cmd-line"><span class="dollar">$</span><code><span class="sub">brn</span> <span class="tok">o1.p</span> <span class="sub">file</span> <span class="arg">src/status_bar.cpp</span></code></div>
+          <div class="cmd-line"><span class="dollar">$</span><code><span class="sub">brn</span> <span class="tok">o1.p</span> <span class="sub">msg</span> <span class="arg">"check the narrow bar layout"</span></code></div>
+        </div>
+        <p class="cli-note">Target is <code>&lt;session&gt;.&lt;role&gt;</code> — <code>o1.p</code> is the planner of session <code>o1</code>. Roles other than <code>p</code> can slot in later without changing the bar.</p>
+      </div>
+      <div class="cli-card">
+        <h4>Discoverable help (sketch)</h4>
+        <pre class="tree"><span class="t-cmd">brn</span> <span class="t-dim">— pass files and messages to agent sessions</span>
+<span class="t-key">├──</span> <span class="t-cmd">file</span> <span class="t-arg">&lt;filename&gt;</span>  <span class="t-dim">pass a file to the session</span>
+<span class="t-key">└──</span> <span class="t-cmd">msg</span>  <span class="t-arg">&lt;message&gt;</span>   <span class="t-dim">pass a message to the session</span>
+    <span class="t-dim">session target</span> <span class="t-arg">&lt;session&gt;</span> <span class="t-dim">e.g. o1.p (planner of o1)</span>
+    <span class="t-dim">options</span> <span class="t-key">-h</span> <span class="t-key">--help</span> · <span class="t-key">-j</span> <span class="t-dim">JSON schema for agents</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Mockup only — iterate freely before the C++20 / treeparsepp implementation.</span>
+    <span>Spec: <code>dev/spec.md</code> · local files only</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------ data */
+  const liveState = {
+    selected: 'opencode:o1',
+    path: ['~', 'p', 'barness'],
+    branch: 'feat/status-bar',
+    dirty: 3,
+    ahead: 2,
+    behind: 1,
+    harnesses: [
+      { name: 'opencode', abbr: 'oc', color: 'var(--sky)', cls: 'h-opencode', sessions: [
+        { id: 'o1', role: 'p', status: 'active', label: 'planner' },
+        { id: 'o2', status: 'done' }
+      ]},
+      { name: 'pi', abbr: 'pi', color: 'var(--purple)', cls: 'h-pi', sessions: [
+        { id: 'p1', role: 'p', status: 'active', label: 'planner' }
+      ]},
+      { name: 'claude', abbr: 'cl', color: 'var(--orange)', cls: 'h-claude', sessions: [
+        { id: 'c1', status: 'done' }
+      ]}
+    ]
+  };
+
+  const variations = [
+    {
+      title: 'All done',
+      note: 'Clean tree, synced upstream. Every session finished.',
+      state: {
+        path: ['~', 'p', 'barness'], branch: 'main', dirty: 0, ahead: 0, behind: 0,
+        harnesses: [
+          { name: 'opencode', abbr: 'oc', color: 'var(--sky)', cls: 'h-opencode', sessions: [{ id: 'o1', role: 'p', status: 'done' }] },
+          { name: 'pi', abbr: 'pi', color: 'var(--purple)', cls: 'h-pi', sessions: [{ id: 'p1', role: 'p', status: 'done' }] }
+        ]
+      }
+    },
+    {
+      title: 'Busy night',
+      note: 'Several harnesses at once; active planners pulse.',
+      state: {
+        path: ['~', 'p', 'barness'], branch: 'fix/parser', dirty: 7, ahead: 4, behind: 0,
+        harnesses: [
+          { name: 'opencode', abbr: 'oc', color: 'var(--sky)', cls: 'h-opencode', sessions: [
+            { id: 'o1', role: 'p', status: 'active' }, { id: 'o3', role: 'p', status: 'active' }
+          ]},
+          { name: 'pi', abbr: 'pi', color: 'var(--purple)', cls: 'h-pi', sessions: [{ id: 'p1', role: 'p', status: 'active' }] },
+          { name: 'claude', abbr: 'cl', color: 'var(--orange)', cls: 'h-claude', sessions: [{ id: 'c1', status: 'active' }] },
+          { name: 'codex', abbr: 'cx', color: 'var(--green)', cls: 'h-codex', sessions: [{ id: 'x1', status: 'active' }] },
+          { name: 'grok', abbr: 'gk', color: 'var(--cyan)', cls: 'h-grok', sessions: [{ id: 'g1', status: 'done' }] }
+        ]
+      }
+    },
+    {
+      title: 'Behind & diverged',
+      note: 'Long branch name ellipsizes; behind count warns in red.',
+      state: {
+        path: ['~', 'p', 'barness'], branch: 'experiment/parser-rewrite', dirty: 1, ahead: 1, behind: 5,
+        harnesses: [
+          { name: 'opencode', abbr: 'oc', color: 'var(--sky)', cls: 'h-opencode', sessions: [{ id: 'o1', role: 'p', status: 'active' }] },
+          { name: 'pi', abbr: 'pi', color: 'var(--purple)', cls: 'h-pi', sessions: [{ id: 'p1', role: 'p', status: 'done' }] }
+        ]
+      }
+    },
+    {
+      title: 'Narrow — 48ch',
+      note: 'Roles + dirty count drop, harnesses abbreviate, claude folds to +1.',
+      narrow: true,
+      state: {
+        path: ['~', 'p', 'barness'], branch: 'feat/status-bar', dirty: 3, ahead: 2, behind: 1,
+        harnesses: [
+          { name: 'opencode', abbr: 'oc', color: 'var(--sky)', cls: 'h-opencode', sessions: [
+            { id: 'o1', role: 'p', status: 'active' }, { id: 'o2', status: 'done' }
+          ]},
+          { name: 'pi', abbr: 'pi', color: 'var(--purple)', cls: 'h-pi', sessions: [{ id: 'p1', role: 'p', status: 'active' }] },
+          { name: 'claude', abbr: 'cl', color: 'var(--orange)', cls: 'h-claude', sessions: [{ id: 'c1', status: 'done' }] }
+        ]
+      }
+    }
+  ];
+
+  /* ------------------------------------------------------------ helpers */
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const branchIcon = '<svg class="b-icon" width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5 2.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm6-5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM5 5.5v5m0-2.2c0-1.4 1.1-2.3 2.5-2.3H9a2 2 0 0 0 2-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+  function glyphHTML(status) {
+    if (status === 'active') {
+      return '<span class="glyph active" aria-label="active" title="active"><i></i><i></i><i></i></span>';
+    }
+    return '<span class="glyph done" aria-label="done" title="done">✓</span>';
+  }
+
+  function sessionHTML(session, harness, state, interactive) {
+    const active = session.status === 'active';
+    const classes = ['session', active ? 'is-active' : 'is-done'];
+    const key = harness.name + ':' + session.id;
+    if (interactive && active && state.selected === key) classes.push('is-selected');
+    const role = session.role ? '<span class="role opt-role">.' + esc(session.role) + '</span>' : '';
+    const title = harness.name + ' · ' + session.id + (session.role ? '.' + session.role : '') +
+      ' — ' + session.status + (session.label && active ? ' (' + session.label + ')' : '');
+    const attrs = interactive && active
+      ? ' role="button" tabindex="0" data-key="' + esc(key) + '" data-harness="' + esc(harness.name) + '" data-session="' + esc(session.id) + '" data-role="' + esc(session.role || '') + '"'
+      : '';
+    return '<span class="' + classes.join(' ') + '" title="' + esc(title) + '"' + attrs + '>' +
+      glyphHTML(session.status) +
+      '<span class="sid">' + esc(session.id) + '</span>' + role +
+      '</span>';
+  }
+
+  function harnessHTML(harness, state, interactive) {
+    const sessions = harness.sessions
+      .map((s) => '<span class="h-slash" aria-hidden="true">/</span>' + sessionHTML(s, harness, state, interactive))
+      .join('');
+    return '<span class="harness ' + esc(harness.cls || '') + '" style="--h-color:' + esc(harness.color || 'var(--sky)') + '">' +
+      '<span class="h-name"><span class="h-mark" aria-hidden="true"></span><span class="h-full">' + esc(harness.name) + '</span></span>' +
+      '<span class="h-abbr" aria-hidden="true">' + esc(harness.abbr || harness.name.slice(0, 2)) + '</span>' +
+      sessions +
+      '</span>';
+  }
+
+  function barHTML(state, opts) {
+    const interactive = !!(opts && opts.interactive);
+    const pathHTML = state.path.map((part, i) => {
+      const cls = i === 0 ? 'hop one p-hop' : (i === state.path.length - 1 ? 'dirname' : 'hop p-hop');
+      return '<span class="' + cls + '">' + esc(part) + '</span>';
+    }).join('<span class="slash p-hop" aria-hidden="true">/</span>');
+
+    const dirty = state.dirty > 0
+      ? '<span class="dirty opt-dirty" title="' + state.dirty + ' uncommitted changes"><span class="dot" aria-hidden="true"></span>' + state.dirty + '</span>'
+      : '';
+    const ahead = state.ahead > 0 ? '<span class="ahead" title="' + state.ahead + ' commits ahead">↑' + state.ahead + '</span>' : '';
+    const behind = state.behind > 0 ? '<span class="behind" title="' + state.behind + ' commits behind">↓' + state.behind + '</span>' : '';
+    const git = (state.dirty === 0 && state.ahead === 0 && state.behind === 0)
+      ? '<span class="clean">✓ clean</span>'
+      : dirty + ahead + behind;
+
+    const harnessesHTML = state.harnesses.map((h) => {
+      const extra = h.cls === 'h-claude' && (opts && opts.liveOverflow) ? '' : '';
+      return harnessHTML(h, state, interactive) + extra;
+    }).join('<span class="sep" aria-hidden="true">|</span>');
+
+    return (
+      '<div class="seg seg-path" title="working directory">' + pathHTML + '</div>' +
+      '<span class="sep" aria-hidden="true">|</span>' +
+      '<div class="seg seg-branch" title="' + esc(state.branch) + '">' + branchIcon + '<span class="b-name">' + esc(state.branch) + '</span></div>' +
+      '<span class="sep" aria-hidden="true">|</span>' +
+      '<div class="seg seg-git">' + git + '</div>' +
+      '<span class="sep" aria-hidden="true">|</span>' +
+      '<div class="seg seg-harnesses">' + harnessesHTML +
+        '<span class="h-slash" aria-hidden="true">|</span>' +
+        '<span class="overflow-pill" title="claude / c1 folded">+1</span>' +
+      '</div>'
+    );
+  }
+
+  /* --------------------------------------------------------- live render */
+  const liveBar = document.getElementById('liveBar');
+  const targetChip = document.getElementById('targetChip');
+  const targetDesc = document.getElementById('targetDesc');
+
+  function selectedInfo() {
+    const key = liveState.selected;
+    if (!key) return null;
+    const [hName, id] = key.split(':');
+    const harness = liveState.harnesses.find((h) => h.name === hName);
+    if (!harness) return null;
+    const session = harness.sessions.find((s) => s.id === id);
+    if (!session) return null;
+    const role = session.role || 'p';
+    return {
+      key, harness, session, role,
+      target: session.id + '.' + role,
+      desc: (session.label || (role === 'p' ? 'planner' : 'role ' + role)) + ' of ' + session.id + ' · ' + harness.name
+    };
+  }
+
+  function renderLiveBar() {
+    liveBar.innerHTML = barHTML(liveState, { interactive: true });
+    const info = selectedInfo();
+    if (info) {
+      targetChip.innerHTML = '<span class="arrow" aria-hidden="true">▸</span><span>' + esc(info.target) + '</span>';
+      targetDesc.textContent = info.desc;
+    } else {
+      targetChip.innerHTML = '<span class="arrow" aria-hidden="true">▸</span><span>no active session</span>';
+      targetDesc.textContent = 'pick one from the bar';
+    }
+    attachBarEvents();
+    updateCommand();
+  }
+
+  function attachBarEvents() {
+    liveBar.querySelectorAll('.session[role="button"]').forEach((el) => {
+      el.addEventListener('click', () => {
+        liveState.selected = el.dataset.key;
+        renderLiveBar();
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          liveState.selected = el.dataset.key;
+          renderLiveBar();
+        }
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------- composer */
+  let mode = 'file';
+  const fileInput = document.getElementById('fileInput');
+  const msgInput = document.getElementById('msgInput');
+  const filePane = document.getElementById('filePane');
+  const msgPane = document.getElementById('msgPane');
+  const cmdPreview = document.getElementById('cmdPreview');
+  const promptCmd = document.getElementById('promptCmd');
+  const termLog = document.getElementById('termLog');
+
+  function quoteArg(s) {
+    if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(s)) return s;
+    return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  }
+
+  function currentCommand() {
+    const info = selectedInfo();
+    if (!info) return '';
+    if (mode === 'file') {
+      const f = fileInput.value.trim() || '<filename>';
+      return 'brn ' + info.target + ' file ' + quoteArg(f);
+    }
+    const m = msgInput.value.trim() || '<message>';
+    return 'brn ' + info.target + ' msg ' + quoteArg(m);
+  }
+
+  function updateCommand() {
+    const cmd = currentCommand();
+    cmdPreview.textContent = cmd || 'select an active session';
+    promptCmd.textContent = cmd;
+    cmdPreview.title = cmd;
+  }
+
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      mode = tab.dataset.mode;
+      document.querySelectorAll('.tab').forEach((t) => {
+        const on = t === tab;
+        t.classList.toggle('is-on', on);
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      filePane.hidden = mode !== 'file';
+      msgPane.hidden = mode !== 'msg';
+      updateCommand();
+    });
+  });
+
+  document.querySelectorAll('#fileChips .quick-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      fileInput.value = chip.textContent;
+      updateCommand();
+      fileInput.focus();
+    });
+  });
+
+  fileInput.addEventListener('input', updateCommand);
+  msgInput.addEventListener('input', updateCommand);
+
+  function addLogLine(html) {
+    const div = document.createElement('div');
+    div.className = 'term-line';
+    div.innerHTML = html;
+    termLog.appendChild(div);
+  }
+
+  document.getElementById('runBtn').addEventListener('click', () => {
+    const info = selectedInfo();
+    if (!info) return;
+    const cmd = currentCommand();
+    const arg = mode === 'file' ? fileInput.value.trim() : msgInput.value.trim();
+    if (!arg) return;
+
+    addLogLine('<span class="prompt">$</span> <span class="cmd-echo">' + esc(cmd) + '</span>');
+    const summary = mode === 'file'
+      ? '✓ sent → ' + esc(info.harness.name + ' ' + info.target) + ' <span class="out">· ' + esc(arg) + '</span>'
+      : '✓ delivered → ' + esc(info.harness.name + ' ' + info.target) + ' <span class="out">· "' + esc(arg.length > 48 ? arg.slice(0, 45) + '…' : arg) + '"</span>';
+    addLogLine('<span class="g-ok">' + summary + '</span>');
+  });
+
+  document.getElementById('copyBtn').addEventListener('click', function () {
+    const btn = this;
+    const text = currentCommand();
+    if (!text) return;
+    const done = () => {
+      const prev = btn.textContent;
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = prev; }, 1100);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+    function fallback() {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+      done();
+    }
+  });
+
+  /* ---------------------------------------------------- width + dimensions */
+  const terminal = document.getElementById('terminal');
+  const termDims = document.getElementById('termDims');
+  const widthSwitch = document.getElementById('widthSwitch');
+
+  function setWidth(w) {
+    terminal.style.setProperty('--term-width', w);
+  }
+  widthSwitch.querySelectorAll('button').forEach((b) => {
+    b.addEventListener('click', () => {
+      widthSwitch.querySelectorAll('button').forEach((x) => x.classList.toggle('is-on', x === b));
+      setWidth(b.dataset.w);
+    });
+  });
+
+  /* update shown dims based on actual ch count */
+  function refreshDims() {
+    const w = terminal.getBoundingClientRect().width;
+    // measure the ch of the terminal's monospace font
+    const span = document.createElement('span');
+    span.style.cssText = 'position:absolute;visibility:hidden;font:13px/1 var(--mono);white-space:pre;';
+    span.textContent = '0'.repeat(100);
+    terminal.appendChild(span);
+    const ch = span.getBoundingClientRect().width / 100;
+    span.remove();
+    const cols = Math.max(20, Math.round((w - 2) / (ch || 8)));
+    termDims.textContent = cols + ' × 24';
+  }
+  window.addEventListener('resize', refreshDims);
+
+  /* ----------------------------------------------------------- variations */
+  const varRoot = document.getElementById('variations');
+  variations.forEach((v) => {
+    const row = document.createElement('div');
+    row.className = 'var-row';
+    row.innerHTML =
+      '<div class="var-meta"><h4>' + esc(v.title) + '</h4><p>' + esc(v.note) + '</p></div>' +
+      '<div class="var-preview' + (v.narrow ? ' narrow' : '') + '">' +
+        '<div class="bar-shell"><div class="statusbar" role="img" aria-label="Status bar variation: ' + esc(v.title) + '">' +
+        barHTML(v.state, { interactive: false }) +
+        '</div></div>' +
+      '</div>';
+    varRoot.appendChild(row);
+  });
+
+  /* --------------------------------------------------------------- theme */
+  const root = document.documentElement;
+  const themeBtn = document.getElementById('themeBtn');
+  const themeIcon = document.getElementById('themeIcon');
+  const themeLabel = document.getElementById('themeLabel');
+  themeBtn.addEventListener('click', () => {
+    const light = root.dataset.theme === 'light';
+    root.dataset.theme = light ? 'dark' : 'light';
+    themeIcon.textContent = light ? '☀' : '☾';
+    themeLabel.textContent = light ? 'Light mode' : 'Dark mode';
+  });
+
+  /* ----------------------------------------------------------------- init */
+  renderLiveBar();
+  refreshDims();
+})();
+</script>
+</body>
+</html>
