@@ -200,14 +200,14 @@ def main():
     )
 
     # Scene 3: hand off a file and a message to the planner.
-    type_command("hb o1.p file src/status_bar.cpp")
+    type_command("hb o1.p file dev/spec.md")
     output(
         [
             seg("✓ ", GREEN, True),
             seg("sent → ", FG),
             seg("opencode", SKY, True),
             seg(" o1.p", BOLD_FG),
-            seg(" · src/status_bar.cpp", FG),
+            seg(" · dev/spec.md", FG),
         ],
         1100,
     )
