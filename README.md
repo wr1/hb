@@ -37,7 +37,7 @@ make demo         # render the mockup's example state
 make demo-gif     # regenerate assets/hb-demo.gif (README animation)
 make install      # ~/.local/bin/hb + harnessbar symlink (override PREFIX=...)
 make install-config  # copy examples/config.toml to ~/.config/harnessbar/config.toml if absent
-make install-statusline  # install the hb bar prompt hook into ~/.bashrc
+make install-statusline  # install the hb bar prompt hook into ~/.bashrc and fish
 ```
 
 CMake is also supported:
@@ -208,7 +208,10 @@ set -g status-right '#(hb bar)'
 set -g status-interval 5
 ```
 
-Or embed it from a shell prompt: `PS1='$(hb bar)'`.
+Or embed it from a shell prompt: `PS1='$(hb bar)'`. Fish gets the same
+line from `make install-statusline`, which writes
+`~/.config/fish/conf.d/harnessbar-statusline.fish`. That prints `hb bar`
+before the existing prompt, so starship stays in place.
 
 ## Session registry
 
@@ -321,7 +324,7 @@ unknown sessions, wrong roles, or missing files.
 
 ```
 src/main.cpp        treeparsepp CLI: bar, start, send file/msg, sessions, setups
-scripts/            install-statusline.sh (idempotent bashrc prompt hook)
+scripts/            install-statusline.sh (bash) and install-statusline-fish.sh
 src/bar.cpp         rendering, ANSI palette, width compression
 src/config.cpp      config.toml parser for named setups
 src/git.cpp         git branch/status/ahead-behind, path hops

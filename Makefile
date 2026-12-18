@@ -53,8 +53,9 @@ install-config: ## Install examples/config.toml to $(CONFIG_DIR)/config.toml (if
 		install -m 644 examples/config.toml "$(DESTDIR)$(CONFIG_DIR)/config.toml"; \
 	fi
 
-install-statusline: $(BIN) ## Install the hb bar prompt hook into ~/.bashrc
+install-statusline: $(BIN) ## Install the hb bar prompt hook into bash and fish
 	HB_BIN=$(CURDIR)/$(BIN) ./scripts/install-statusline.sh
+	HB_BIN=$(CURDIR)/$(BIN) ./scripts/install-statusline-fish.sh
 
 clean: ## Remove build artifacts
 	rm -rf build
