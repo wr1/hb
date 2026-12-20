@@ -118,29 +118,65 @@ std::string models_detail(const StartRequest& req) {
     return out;
 }
 
+void add_recorded_model_env(const std::string& harness, const std::string& planner, const std::string& builder,
+                            std::vector<std::pair<std::string, std::string>>& env) {
+    if (!planner.empty()) env.emplace_back("HB_PLANNER_MODEL", planner);
+    if (!builder.empty()) env.emplace_back("HB_BUILDER_MODEL", builder);
+    if (harness != "opencode" || (planner.empty() && builder.empty())) return;
+    std::string config = "{\"agent\":{";
+    bool first = true;
+    if (!planner.empty()) {
+        config += "\"plan\":{\"model\":\"" + json_escape(planner) + "\"}";
+        first = false;
+    }
+    if (!builder.empty()) {
+        if (!first) config += ',';
+        config += "\"build\":{\"model\":\"" + json_escape(builder) + "\"}";
+    }
+    config += "}}";
+    env.emplace_back("OPENCODE_CONFIG_CONTENT", config);
+}
+
+bool executable_found(const std::string& path) { return path.find('/') != std::string::npos; }
+
+void build_open_command(const Session& session, std::vector<std::string>& args,
+                        std::vector<std::pair<std::string, std::string>>& env) {
+    const bool native = !session.external_id.empty() &&
+                        (session.harness == "opencode" || session.harness == "pi" || session.harness == "claude" ||
+                         session.harness == "grok" || session.harness == "codex");
+    if (native) {
+        args.push_back(resolve_executable(harness_binary(session.harness)));
+        add_recorded_model_env(session.harness, session.planner_model, session.builder_model, env);
+        if (session.harness == "opencode" || session.harness == "pi") {
+            args.push_back("--session");
+            args.push_back(session.external_id);
+        } else if (session.harness == "claude" || session.harness == "grok") {
+            args.push_back("--resume");
+            args.push_back(session.external_id);
+        } else {
+            args.push_back("resume");
+            args.push_back(session.external_id);
+        }
+        return;
+    }
+    if (!session.terminal.empty()) {
+        args.push_back(resolve_executable("herdr-core"));
+        args.push_back("attach");
+        args.push_back(session.terminal);
+        return;
+    }
+    throw std::runtime_error("session '" + session.id + "' has no " + session.harness +
+                             " id or managed terminal to open");
+}
+
 void build_launch(const StartRequest& req, const std::string& external_id, std::vector<std::string>& args,
                   std::vector<std::pair<std::string, std::string>>& env) {
     std::string binary = resolve_executable(harness_binary(req.harness));
     args.push_back(binary);
 
-    if (!req.planner_model.empty()) env.emplace_back("HB_PLANNER_MODEL", req.planner_model);
-    if (!req.builder_model.empty()) env.emplace_back("HB_BUILDER_MODEL", req.builder_model);
+    add_recorded_model_env(req.harness, req.planner_model, req.builder_model, env);
 
     if (req.harness == "opencode") {
-        if (!req.planner_model.empty() || !req.builder_model.empty()) {
-            std::string config = "{\"agent\":{";
-            bool first = true;
-            if (!req.planner_model.empty()) {
-                config += "\"plan\":{\"model\":\"" + json_escape(req.planner_model) + "\"}";
-                first = false;
-            }
-            if (!req.builder_model.empty()) {
-                if (!first) config += ',';
-                config += "\"build\":{\"model\":\"" + json_escape(req.builder_model) + "\"}";
-            }
-            config += "}}";
-            env.emplace_back("OPENCODE_CONFIG_CONTENT", config);
-        }
         if (!external_id.empty()) {
             args.push_back("--session");
             args.push_back(external_id);
@@ -302,7 +338,7 @@ int start_session(const StartRequest& req) {
         }
     }
 
-    if (args.empty() || args[0].find('/') == std::string::npos) {
+    if (args.empty() || !executable_found(args[0])) {
         finish_session(paths, req.harness, id);
         throw std::runtime_error("harness binary '" + harness_binary(req.harness) + "' not found on PATH");
     }
@@ -312,6 +348,26 @@ int start_session(const StartRequest& req) {
     int rc = run_foreground(args, env);
     finish_session(paths, req.harness, id);
     return rc;
+}
+
+int open_session(const Session& session, bool dry_run) {
+    std::vector<std::string> args;
+    std::vector<std::pair<std::string, std::string>> env;
+    build_open_command(session, args, env);
+    if (dry_run) {
+        std::cout << "session: " << session.harness << ' ' << session.id << '\n';
+        std::cout << "command: " << command_line(args, env) << '\n';
+        return 0;
+    }
+    if (args.empty() || !executable_found(args[0])) {
+        const std::string missing = session.external_id.empty() && !session.terminal.empty()
+                                        ? "herdr-core"
+                                        : harness_binary(session.harness);
+        throw std::runtime_error("'" + missing + "' not found on PATH");
+    }
+    std::cout << "\xe2\x9c\x93 open " << session.harness << ' ' << session.id << '\n';
+    std::cout.flush();
+    return run_foreground(args, env);
 }
 
 }  // namespace hb

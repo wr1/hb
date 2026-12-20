@@ -29,4 +29,7 @@ same with pi grok claude codex
 - p glm 5.4 , b glm 5.3 flash
 
 # grok 
-- both p and b on 4.7 
+- both p and b on 4.7
+
+# open
+hb open o1 opens that session's CLI: opencode --session <id>. Other harnesses resume by id, or herdr-core attach when the session only has a managed terminal. 

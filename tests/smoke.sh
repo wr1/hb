@@ -404,7 +404,7 @@ case "$1" in
   get)
     cat "$FAKE_HERDR_DIR/$2.json"
     ;;
-  kill)
+  kill|attach)
     printf '{"ok":true}\n'
     ;;
   *)
@@ -471,6 +471,99 @@ if HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none PATH="$fake_path" "$BIN" 
   fail "unknown quit target should fail"
 fi
 grep -q "no session named 'nope'" "$tmp/e" || fail "bad unknown quit error: $(cat "$tmp/e")"
+
+# --- hb open <name>
+mkdir -p "$tmp/open-state/sessions"
+cat > "$tmp/open-state/sessions/opencode-o1.session" <<'EOF'
+harness=opencode
+id=o1
+role=p
+status=active
+label=demo oc
+external_id=ses_open_me
+planner_model=opencode-go/glm-5.4
+builder_model=opencode-go/claude-sonnet-5
+EOF
+cat > "$tmp/open-state/sessions/pi-p9.session" <<'EOF'
+harness=pi
+id=p9
+role=p
+status=active
+label=pi-only-terminal
+terminal=t999
+EOF
+cat > "$tmp/open-state/sessions/claude-c9.session" <<'EOF'
+harness=claude
+id=c9
+role=p
+status=done
+label=claude-resume
+external_id=ses_claude_9
+EOF
+cat > "$tmp/open-state/sessions/grok-g9.session" <<'EOF'
+harness=grok
+id=g9
+role=p
+status=done
+label=grok-resume
+external_id=ses_grok_9
+EOF
+cat > "$tmp/open-state/sessions/codex-x9.session" <<'EOF'
+harness=codex
+id=x9
+role=p
+status=done
+label=codex-resume
+external_id=ses_codex_9
+EOF
+cat > "$tmp/open-state/sessions/pi-p8.session" <<'EOF'
+harness=pi
+id=p8
+role=p
+status=done
+label=nowhere
+EOF
+cat > "$tmp/fakebin/opencode" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FAKE_OPEN_LOG:?}"
+printf 'env=%s\n' "${OPENCODE_CONFIG_CONTENT-}" >> "$FAKE_OPEN_LOG"
+exit 0
+EOF
+chmod +x "$tmp/fakebin/opencode"
+export FAKE_OPEN_LOG="$tmp/open.log"
+: > "$FAKE_OPEN_LOG"
+open_env=(HB_STATE_DIR="$tmp/open-state" HB_OPENCODE_DB=none HB_HERDR_DISCOVERY=none PATH="$fake_path")
+dry=$(env "${open_env[@]}" "$BIN" open o1 --dry-run)
+echo "open dry: $dry"
+[[ "$dry" == *"session: opencode o1"* && "$dry" == *"--session ses_open_me"* &&
+   "$dry" == *'"plan":{"model":"opencode-go/glm-5.4"}'* &&
+   "$dry" == *'"build":{"model":"opencode-go/claude-sonnet-5"}'* ]] ||
+  fail "open opencode dry-run wrong: $dry"
+out=$(env "${open_env[@]}" "$BIN" open o1.p)
+[[ "$out" == *"open opencode o1"* ]] || fail "open opencode output wrong: $out"
+grep -q -- "--session ses_open_me" "$FAKE_OPEN_LOG" || fail "open did not exec opencode: $(cat "$FAKE_OPEN_LOG")"
+grep -q 'glm-5.4' "$FAKE_OPEN_LOG" || fail "open opencode missing model env: $(cat "$FAKE_OPEN_LOG")"
+dry_pi=$(env "${open_env[@]}" "$BIN" open pi-only-terminal --dry-run)
+[[ "$dry_pi" == *"session: pi p9"* && "$dry_pi" == *"herdr-core attach t999"* ]] ||
+  fail "open herdr dry-run wrong: $dry_pi"
+: > "$FAKE_HERDR_LOG"
+out=$(env "${open_env[@]}" "$BIN" open p9)
+[[ "$out" == *"open pi p9"* ]] || fail "open herdr output wrong: $out"
+grep -q -- "attach t999" "$FAKE_HERDR_LOG" || fail "open did not attach herdr: $(cat "$FAKE_HERDR_LOG")"
+dry_c=$(env "${open_env[@]}" "$BIN" open c9 --dry-run)
+[[ "$dry_c" == *"claude --resume ses_claude_9"* ]] || fail "open claude dry-run wrong: $dry_c"
+dry_g=$(env "${open_env[@]}" "$BIN" open g9 --dry-run)
+[[ "$dry_g" == *"grok --resume ses_grok_9"* ]] || fail "open grok dry-run wrong: $dry_g"
+dry_x=$(env "${open_env[@]}" "$BIN" open x9 --dry-run)
+[[ "$dry_x" == *"codex resume ses_codex_9"* ]] || fail "open codex dry-run wrong: $dry_x"
+if env "${open_env[@]}" "$BIN" open nowhere >"$tmp/o" 2>"$tmp/e"; then
+  fail "session with nothing to open should fail"
+fi
+grep -q "has no pi id or managed terminal" "$tmp/e" || fail "bad open error: $(cat "$tmp/e")"
+if env "${open_env[@]}" "$BIN" open nope >"$tmp/o" 2>"$tmp/e"; then
+  fail "unknown open target should fail"
+fi
+grep -q "no session named 'nope'" "$tmp/e" || fail "bad unknown open error: $(cat "$tmp/e")"
 
 # --- herdr discovery of live claude/grok sessions (foreground cwd decides the directory)
 mkdir -p "$tmp/herdr_fake"
@@ -606,6 +699,7 @@ PY
 "$BIN" -j | grep -q '"name": "msg"' || fail "-j missing msg command"
 "$BIN" -j | grep -q '"name": "list"' || fail "-j missing list command"
 "$BIN" -j | grep -q '"name": "quit"' || fail "-j missing quit command"
+"$BIN" -j | grep -q '"name": "open"' || fail "-j missing open command"
 "$BIN" -j | grep -q '"name": "opencode"' || fail "-j missing start harnesses"
 "$BIN" sessions | grep -q "opencode" || fail "sessions listing missing harness"
 

@@ -61,7 +61,9 @@ hb o1.p file src/status_bar.cpp
 hb o1.p msg "check the narrow bar layout"
 
 hb sessions                # list registered sessions
-hb list                    # short alias for sessions (id + display name for quit)
+hb list                    # short alias for sessions (id + display name for open/quit)
+hb open o1                 # open that session's CLI (opencode --session …)
+hb open o1 --dry-run       # print the command without launching it
 hb quit o1                 # quit a session by id or display name
 hb quit "fast oc"          # quit a session started from a setup by its label
 hb -h                      # treeparsepp help tree
@@ -172,14 +174,30 @@ Options for every harness: `--planner/-p`, `--builder/-b`, `--name/-n`,
 (opencode), `pi`, `gk` (grok), `cl` (claude), `cx` (codex). Explicit
 `hb start <harness> …` works too.
 
-### Listing and quitting sessions
+### Listing, opening, and quitting sessions
 
 `hb list` (same output as `hb sessions`) shows each session's harness, id,
-status, label and models. `hb quit <name>` ends a running session through its
-herdr terminal and marks it done. `<name>` can be a session id (`o1`), a display
-name/label (`--name` or setup label), `harness/id`, or a configured setup name.
-Sessions started outside herdr (no managed terminal) report an error and must be
-quit in their harness.
+status, label and models. `hb open <name>` opens that session in its CLI and
+waits until the CLI exits:
+
+| harness | open command |
+| --- | --- |
+| opencode | `opencode --session <external_id>`, with recorded planner/builder models in `OPENCODE_CONFIG_CONTENT` |
+| pi | `pi --session <external_id>` |
+| claude | `claude --resume <external_id>` |
+| grok | `grok --resume <external_id>` |
+| codex | `codex resume <external_id>` |
+
+A session that has no native id but does have a herdr terminal (typical for
+sessions `hb` started in pi, claude, grok, or codex) is opened with
+`herdr-core attach <terminal>`. `--dry-run` prints the command and does not
+launch it.
+
+`hb quit <name>` ends a running session through its herdr terminal and marks it
+done. `<name>` for both `open` and `quit` can be a session id (`o1` or `o1.p`),
+a display name/label (`--name` or setup label), `harness/id`, or a configured
+setup name. Sessions started outside herdr (no managed terminal) report an error
+on quit and must be quit in their harness.
 
 How each harness gets the models:
 
@@ -323,7 +341,7 @@ unknown sessions, wrong roles, or missing files.
 ## Layout
 
 ```
-src/main.cpp        treeparsepp CLI: bar, start, send file/msg, sessions, setups
+src/main.cpp        treeparsepp CLI: bar, start, send, open, quit, sessions, setups
 scripts/            install-statusline.sh (bash) and install-statusline-fish.sh
 src/bar.cpp         rendering, ANSI palette, width compression
 src/config.cpp      config.toml parser for named setups

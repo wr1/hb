@@ -43,6 +43,11 @@ struct QuitArgs {
     std::string name;
 };
 
+struct OpenArgs {
+    std::string name;
+    bool dry_run;
+};
+
 const hb::Session& resolve_target(const std::vector<hb::Session>& sessions, const std::string& target,
                                    std::string& role_out) {
     auto [id, role] = hb::parse_target(target);
@@ -171,6 +176,16 @@ const hb::Session& resolve_quit_session(const std::vector<hb::Session>& sessions
     throw std::invalid_argument("no session named '" + query + "' (list sessions with: hb list)");
 }
 
+void cmd_open(const OpenArgs& args) {
+    auto paths = hb::state_paths();
+    auto sessions = hb::load_sessions(paths);
+    const auto& session = resolve_quit_session(sessions, args.name);
+    int rc = hb::open_session(session, args.dry_run);
+    if (rc != 0 && rc != 130 && rc != 143) {
+        throw std::invalid_argument("session process exited with status " + std::to_string(rc));
+    }
+}
+
 void cmd_quit(const std::string& name) {
     auto paths = hb::state_paths();
     auto sessions = hb::load_sessions(paths);
@@ -297,7 +312,7 @@ std::vector<tp::option> start_option_defs() {
 }
 
 bool reserved_setup_name(const std::string& name) {
-    static const char* reserved[] = {"bar",   "start", "send",   "sessions", "list", "quit",
+    static const char* reserved[] = {"bar",   "start", "send",   "sessions", "list", "open", "quit",
                                      "setups", "help", "opencode", "oc",     "pi",   "grok",
                                      "gk",    "claude", "cl",   "codex",    "cx"};
     for (const char* r : reserved) {
@@ -367,9 +382,20 @@ tp::cli make_cli() {
 
     cli.commands.push_back({
         .name = "list",
-        .help = "List harness sessions that can be targeted or quit.",
+        .help = "List harness sessions that can be targeted, opened, or quit.",
         .callback = tp::bind([] { cmd_sessions(); }),
         .sort_key = 4,
+    });
+
+    cli.commands.push_back({
+        .name = "open",
+        .help = "Open a session in its CLI (opencode --session, or that harness's resume command).",
+        .callback = tp::bind([](const OpenArgs& args) { cmd_open(args); }),
+        .arguments = {{.name = "name", .help = "Session id or name from hb list"}},
+        .options = {
+            {.flags = {"--dry-run"}, .help = "Print the launch command without running it", .flag = true},
+        },
+        .sort_key = 5,
     });
 
     cli.commands.push_back({
@@ -377,14 +403,14 @@ tp::cli make_cli() {
         .help = "Quit a running session by session id or display name.",
         .callback = tp::bind([](const QuitArgs& args) { cmd_quit(args.name); }),
         .arguments = {{.name = "name", .help = "Session id or name from hb list"}},
-        .sort_key = 5,
+        .sort_key = 6,
     });
 
     cli.commands.push_back({
         .name = "setups",
         .help = "List harness+planner+builder setups from the config file.",
         .callback = tp::bind([] { cmd_setups(); }),
-        .sort_key = 6,
+        .sort_key = 7,
     });
 
     // Surface configured setups as selectable entries in help (and -j).
@@ -478,8 +504,8 @@ int main(int argc, char** argv) {
                 args[1] = canonical;
             }
         } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "list" &&
-                   args[0] != "quit" && args[0] != "setups" && !args[0].empty() && args[0][0] != '-' &&
-                   args[0].find('.') == std::string::npos) {
+                   args[0] != "open" && args[0] != "quit" && args[0] != "setups" && !args[0].empty() &&
+                   args[0][0] != '-' && args[0].find('.') == std::string::npos) {
             // Setup-name shorthand: `hb <setup> [options]`.
             auto config = hb::load_config();
             if (const hb::Setup* setup = hb::find_setup(config, args[0])) {
@@ -489,14 +515,16 @@ int main(int argc, char** argv) {
                 args.insert(args.begin(), "send");
             }
         } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "list" &&
-                   args[0] != "quit" && args[0] != "setups" && !args[0].empty() && args[0][0] != '-') {
+                   args[0] != "open" && args[0] != "quit" && args[0] != "setups" && !args[0].empty() &&
+                   args[0][0] != '-') {
             // Session target shorthand: `hb o1.p file f` == `hb send o1.p file f`.
             args.insert(args.begin(), "send");
         }
 
         bool is_root_command = args[0] == "bar" || args[0] == "send" || args[0] == "sessions" ||
-                               args[0] == "list" || args[0] == "quit" || args[0] == "setups" ||
-                               args[0] == "start" || (!args[0].empty() && args[0][0] == '-');
+                               args[0] == "list" || args[0] == "open" || args[0] == "quit" ||
+                               args[0] == "setups" || args[0] == "start" ||
+                               (!args[0].empty() && args[0][0] == '-');
         if (!is_root_command) args.insert(args.begin(), "send");
 
         tp::cli cli = make_cli();
