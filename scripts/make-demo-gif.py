@@ -33,6 +33,7 @@ RED = "#f7768e"
 PURPLE = "#bb9af7"
 CYAN = "#7dcfff"
 ORANGE = "#ff9e64"
+GOOSE = "#e0af68"
 
 FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", FONT_SIZE)
 FONT_BOLD = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", FONT_SIZE)
@@ -44,6 +45,7 @@ HARNESS_COLORS = {
     "claude": ORANGE,
     "codex": GREEN,
     "grok": CYAN,
+    "goose": GOOSE,
 }
 
 lines = []  # each line: list of (text, color, bold)
@@ -187,6 +189,20 @@ def main():
         900,
     )
 
+    type_command("hb goose-local")
+    output(
+        [
+            seg("✓ ", GREEN, True),
+            seg("started ", FG),
+            seg("goose", GOOSE, True),
+            seg(" gs1", BOLD_FG),
+            seg(" · builder=", DIM),
+            seg("qwen4/qwen4-35b-a3b", FG),
+            seg(" · herdr hb-goose-gs1 (t9)", DIM),
+        ],
+        900,
+    )
+
     type_command("hb")
     output(
         bar_line(
@@ -194,6 +210,7 @@ def main():
                 ("opencode", [("o1", True, "p")]),
                 ("pi", [("p1", True, "p")]),
                 ("claude", [("c1", False, "")]),
+                ("goose", [("gs1", True, "p")]),
             ]
         ),
         1300,
@@ -220,6 +237,18 @@ def main():
             seg("opencode", SKY, True),
             seg(" o1.p", BOLD_FG),
             seg(' · "check the narrow bar layout"', FG),
+        ],
+        1200,
+    )
+
+    type_command('hb gs1.p msg "summarize the registry changes"')
+    output(
+        [
+            seg("✓ ", GREEN, True),
+            seg("delivered → ", FG),
+            seg("goose", GOOSE, True),
+            seg(" gs1.p", BOLD_FG),
+            seg(' · "summarize the registry changes"', FG),
         ],
         1200,
     )
@@ -259,6 +288,16 @@ def main():
             seg("done    ", GREEN),
             seg("researcher", FG),
         ],
+        260,
+    )
+    output(
+        [
+            seg("goose     ", HARNESS_COLORS["goose"], True),
+            seg("gs1      p     ", FG),
+            seg("active  ", STAR),
+            seg("goose-local  ", FG),
+            seg("b=qwen4/qwen4-35b-a3b", DIM),
+        ],
         1000,
     )
 
@@ -281,6 +320,7 @@ def main():
                 ("opencode", [("o1", True, "p")]),
                 ("pi", [("p1", False, "")]),
                 ("claude", [("c1", False, "")]),
+                ("goose", [("gs1", True, "p")]),
             ]
         ),
         1800,

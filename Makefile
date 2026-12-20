@@ -37,7 +37,8 @@ test: $(BIN) ## Run the smoke tests
 	BIN=$(CURDIR)/$(BIN) ./tests/smoke.sh
 
 demo: $(BIN) ## Render the bar with the mockup's example state
-	HB_STATE_DIR=$(CURDIR)/dev/demo-state $(BIN) bar --no-color
+	HB_STATE_DIR=$(CURDIR)/dev/demo-state HB_OPENCODE_DB=none HB_GOOSE_DB=none \
+	HB_HERDR_DISCOVERY=none $(BIN) bar --no-color
 
 demo-gif: ## Regenerate the animated README terminal demo
 	python3 scripts/make-demo-gif.py assets/hb-demo.gif

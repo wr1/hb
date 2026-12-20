@@ -664,7 +664,7 @@ footer code { color: var(--muted); }
         <div class="num">04</div>
         <div class="token"><span class="harness-name">opencode</span><span class="slash">/</span><span class="session is-active"><span class="glyph active"><i></i><i></i><i></i></span><span class="sid">o1</span><span class="role">.p</span></span><span class="slash">/</span><span class="session is-done"><span class="glyph done">✓</span><span class="sid">o2</span></span></div>
         <h4>Harness</h4>
-        <p>One group per harness — opencode, pi, claude, codex, grok… Sessions separated by <code>/</code>, groups by <code>|</code>.</p>
+        <p>One group per harness — opencode, pi, claude, codex, grok, goose… Sessions separated by <code>/</code>, groups by <code>|</code>.</p>
       </article>
       <article class="anat-card">
         <div class="num">05</div>
@@ -738,6 +738,9 @@ footer code { color: var(--muted); }
       ]},
       { name: 'claude', abbr: 'cl', color: 'var(--orange)', cls: 'h-claude', sessions: [
         { id: 'c1', status: 'done' }
+      ]},
+      { name: 'goose', abbr: 'go', color: 'var(--star)', cls: 'h-goose', sessions: [
+        { id: 'gs1', role: 'p', status: 'active', label: 'planner' }
       ]}
     ]
   };
@@ -766,7 +769,8 @@ footer code { color: var(--muted); }
           { name: 'pi', abbr: 'pi', color: 'var(--purple)', cls: 'h-pi', sessions: [{ id: 'p1', role: 'p', status: 'active' }] },
           { name: 'claude', abbr: 'cl', color: 'var(--orange)', cls: 'h-claude', sessions: [{ id: 'c1', status: 'active' }] },
           { name: 'codex', abbr: 'cx', color: 'var(--green)', cls: 'h-codex', sessions: [{ id: 'x1', status: 'active' }] },
-          { name: 'grok', abbr: 'gk', color: 'var(--cyan)', cls: 'h-grok', sessions: [{ id: 'g1', status: 'done' }] }
+          { name: 'grok', abbr: 'gk', color: 'var(--cyan)', cls: 'h-grok', sessions: [{ id: 'g1', status: 'done' }] },
+          { name: 'goose', abbr: 'go', color: 'var(--star)', cls: 'h-goose', sessions: [{ id: 'gs1', status: 'active' }] }
         ]
       }
     },

@@ -1,0 +1,5 @@
+harness=goose
+id=gs1
+role=p
+status=active
+label=goose-local
