@@ -76,9 +76,13 @@ void cmd_file(const SendFile& args) {
     if (!std::filesystem::is_regular_file(args.filename, ec)) {
         throw std::invalid_argument("file not found: " + args.filename);
     }
-    hb::deliver(paths, session, args.target, "file", args.filename);
-    std::cout << "\xe2\x9c\x93 sent \xe2\x86\x92 " << session.harness << ' ' << args.target
-              << " \xc2\xb7 " << args.filename << '\n';
+    auto transport = hb::deliver(paths, session, args.target, "file", args.filename);
+    bool live = transport != "inbox";
+    std::cout << (live ? "\xe2\x9c\x93 sent " : "\xe2\x9c\x93 queued ") << "\xe2\x86\x92 " << session.harness
+              << ' ' << args.target << " \xc2\xb7 " << args.filename;
+    if (!live) std::cout << " \xc2\xb7 inbox";
+    std::cout << '\n';
+    if (!live) std::cout << "  no live transport \xe2\x80\x94 queued in the inbox for an adapter to pick up\n";
 }
 
 void cmd_msg(const SendMsg& args) {
@@ -86,9 +90,13 @@ void cmd_msg(const SendMsg& args) {
     auto sessions = hb::load_sessions(paths);
     std::string role;
     const auto& session = resolve_target(sessions, args.target, role);
-    hb::deliver(paths, session, args.target, "msg", args.message);
-    std::cout << "\xe2\x9c\x93 delivered \xe2\x86\x92 " << session.harness << ' ' << args.target
-              << " \xc2\xb7 \"" << args.message << "\"\n";
+    auto transport = hb::deliver(paths, session, args.target, "msg", args.message);
+    bool live = transport != "inbox";
+    std::cout << (live ? "\xe2\x9c\x93 delivered " : "\xe2\x9c\x93 queued ") << "\xe2\x86\x92 " << session.harness
+              << ' ' << args.target << " \xc2\xb7 \"" << args.message << "\"";
+    if (!live) std::cout << " \xc2\xb7 inbox";
+    std::cout << '\n';
+    if (!live) std::cout << "  no live transport \xe2\x80\x94 queued in the inbox for an adapter to pick up\n";
 }
 
 std::string session_models_text(const hb::Session& s) {
@@ -326,7 +334,7 @@ tp::cli make_cli() {
     tp::cli cli{
         .name = "hb",
         .help = "harnessbar (hb) — agent status bar and session handoff. Bare hb renders the bar; hb <setup> starts a configured setup.",
-        .version = "0.5.0",
+        .version = "0.5.1",
         .theme = "tokyo_night",
     };
 

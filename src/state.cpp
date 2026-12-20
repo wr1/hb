@@ -1081,8 +1081,8 @@ std::string harness_sgr(const std::string& name) {
     return "38;2;200;211;245";
 }
 
-void deliver(const StatePaths& paths, const Session& session, const std::string& target,
-             const std::string& kind, const std::string& value) {
+std::string deliver(const StatePaths& paths, const Session& session, const std::string& target,
+                    const std::string& kind, const std::string& value) {
     std::error_code ec;
     fs::create_directories(paths.inbox, ec);
     if (ec) throw std::runtime_error("cannot create inbox directory " + paths.inbox.string() + ": " + ec.message());
@@ -1164,6 +1164,8 @@ void deliver(const StatePaths& paths, const Session& session, const std::string&
         << ",\"transport\":\"" << transport << "\""
         << ",\"cwd\":\"" << json_escape(cwd) << "\"}\n";
     if (!out) throw std::runtime_error("failed writing inbox file " + file.string());
+
+    return transport;
 }
 
 }  // namespace hb

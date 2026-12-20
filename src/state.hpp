@@ -77,8 +77,11 @@ std::string harness_abbr(const std::string& name);
 std::string harness_sgr(const std::string& name);
 
 /// Append a delivery record to the session's inbox and print nothing.
-void deliver(const StatePaths& paths, const Session& session, const std::string& target,
-             const std::string& kind, const std::string& value);
+/// Returns the transport that carried the message: "opencode-api",
+/// "herdr-send", or "herdr-put" when a live transport existed, "inbox" when
+/// the message was only queued locally.
+std::string deliver(const StatePaths& paths, const Session& session, const std::string& target,
+                    const std::string& kind, const std::string& value);
 
 std::string trim(std::string value);
 std::string json_escape(const std::string& value);

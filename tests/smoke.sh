@@ -139,7 +139,8 @@ opencode_sessions=$(cd "$tmp/opencode-repo" && HB_STATE_DIR="$tmp/empty-state" H
 (
   cd "$tmp/opencode-repo"
   out=$(HB_STATE_DIR="$tmp/empty-state" HB_OPENCODE_DB="$tmp/opencode.db" "$BIN" o1.p msg "hello opencode")
-  [[ "$out" == *"delivered → opencode o1.p"* ]] || fail "opencode target delivery failed: $out"
+  [[ "$out" == *"queued → opencode o1.p"* ]] || fail "opencode target delivery failed: $out"
+  [[ "$out" == *"no live transport"* ]] || fail "missing inbox hint: $out"
 )
 grep -q '"external_id":"ses_new"' "$tmp/empty-state/inbox/opencode-o1.jsonl" ||
   fail "opencode delivery did not record external id"
@@ -174,7 +175,7 @@ goose_sessions=$(cd "$tmp/goose-repo" && env "${goose_env[@]}" "$BIN" sessions)
 [[ "$goose_sessions" != *"Archived"* && "$goose_sessions" != *"Elsewhere"* && "$goose_sessions" != *"Scheduled"* ]] ||
   fail "goose discovery included unwanted sessions: $goose_sessions"
 out=$(cd "$tmp/goose-repo" && env "${goose_env[@]}" "$BIN" gs1.p msg "hello goose")
-[[ "$out" == *"delivered → goose gs1.p"* ]] || fail "goose delivery failed: $out"
+[[ "$out" == *"queued → goose gs1.p"* ]] || fail "goose delivery failed: $out"
 grep -q '"external_id":"20260101_1"' "$tmp/empty-state/inbox/goose-gs1.jsonl" ||
   fail "goose delivery did not record external id"
 # the newest session turns active while a goose process runs in the directory
@@ -259,7 +260,7 @@ grep -q '"transport":"opencode-api"' "$tmp/empty-state/inbox/opencode-o1.jsonl" 
 cd "$tmp/repo"
 out=$("$BIN" o1.p file a.txt)
 echo "file: $out"
-[[ "$out" == *"sent → opencode o1.p · a.txt" ]] || fail "unexpected file confirmation: $out"
+[[ "$out" == *"queued → opencode o1.p · a.txt · inbox"* ]] || fail "unexpected file confirmation: $out"
 inbox="$HB_STATE_DIR/inbox/opencode-o1.jsonl"
 [[ -f "$inbox" ]] || fail "inbox missing: $inbox"
 grep -q '"kind":"file"' "$inbox" || fail "inbox missing kind"
@@ -267,7 +268,7 @@ grep -q '"value":"a.txt"' "$inbox" || fail "inbox missing value"
 
 out=$("$BIN" o1.p msg "check the spacing")
 echo "msg: $out"
-[[ "$out" == *'delivered → opencode o1.p · "check the spacing"' ]] || fail "unexpected msg confirmation: $out"
+[[ "$out" == *'queued → opencode o1.p · "check the spacing" · inbox'* ]] || fail "unexpected msg confirmation: $out"
 grep -q '"kind":"msg"' "$inbox" || fail "inbox missing msg"
 grep -q '"value":"check the spacing"' "$inbox" || fail "inbox missing message"
 
@@ -284,10 +285,10 @@ grep -q "not 'q'" "$tmp/e" || fail "bad role error: $(cat "$tmp/e")"
 
 # missing role suffix is accepted: bare o1 == o1.b (builder)
 out=$("$BIN" o1 msg "bare target")
-[[ "$out" == *'delivered → opencode o1 · "bare target"'* ]] || fail "bare target msg failed: $out"
+[[ "$out" == *'queued → opencode o1 · "bare target" · inbox'* ]] || fail "bare target msg failed: $out"
 grep -q '"value":"bare target"' "$inbox" || fail "bare target delivery missing"
 out=$("$BIN" o1 file a.txt)
-[[ "$out" == *"sent → opencode o1 · a.txt"* ]] || fail "bare target file failed: $out"
+[[ "$out" == *"queued → opencode o1 · a.txt · inbox"* ]] || fail "bare target file failed: $out"
 if "$BIN" o1. msg hi >"$tmp/o" 2>"$tmp/e"; then fail "trailing-dot target should fail"; fi
 
 # missing file

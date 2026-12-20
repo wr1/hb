@@ -355,6 +355,12 @@ session's planner:
 - otherwise (or when the opencode service is unavailable/disabled), the
   delivery is queued locally in `$HB_STATE_DIR/inbox/<harness>-<id>.jsonl`.
 
+The confirmation line reports the transport that actually carried the
+message: live transports print `✓ delivered` / `✓ sent`; an inbox-only
+message prints `✓ queued … · inbox` plus a hint that no live transport
+existed and an adapter must pick the message up. Nothing ever claims
+delivery that did not happen.
+
 Every successful delivery appends one JSON line to the inbox file as an audit
 record (`transport` is `opencode-api`, `herdr-send`, `herdr-put`, or `inbox`):
 
