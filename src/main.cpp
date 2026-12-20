@@ -124,7 +124,7 @@ void cmd_sessions() {
     }
 }
 
-const hb::Session& resolve_quit_session(const std::vector<hb::Session>& sessions, const std::string& raw) {
+const hb::Session& resolve_session_ref(const std::vector<hb::Session>& sessions, const std::string& raw) {
     std::string query = hb::trim(raw);
     if (query.empty()) throw std::invalid_argument("session name is empty");
     auto matches = [&](auto predicate) {
@@ -179,17 +179,17 @@ const hb::Session& resolve_quit_session(const std::vector<hb::Session>& sessions
 void cmd_open(const OpenArgs& args) {
     auto paths = hb::state_paths();
     auto sessions = hb::load_sessions(paths);
-    const auto& session = resolve_quit_session(sessions, args.name);
+    const auto& session = resolve_session_ref(sessions, args.name);
     int rc = hb::open_session(session, args.dry_run);
     if (rc != 0 && rc != 130 && rc != 143) {
-        throw std::invalid_argument("session process exited with status " + std::to_string(rc));
+        throw std::runtime_error("session process exited with status " + std::to_string(rc));
     }
 }
 
 void cmd_quit(const std::string& name) {
     auto paths = hb::state_paths();
     auto sessions = hb::load_sessions(paths);
-    const auto& session = resolve_quit_session(sessions, name);
+    const auto& session = resolve_session_ref(sessions, name);
     std::string error;
     if (!hb::quit_session(paths, session, error)) {
         throw std::runtime_error(error.empty() ? "could not quit session '" + name + "'" : error);
@@ -290,7 +290,7 @@ tp::command make_start_command(const std::string& harness) {
             req.foreground = args.foreground;
             int rc = hb::start_session(req);
             if (rc != 0 && rc != 130 && rc != 143) {
-                throw std::invalid_argument("session process exited with status " + std::to_string(rc));
+                throw std::runtime_error("session process exited with status " + std::to_string(rc));
             }
         }),
         .arguments = {{
@@ -440,12 +440,14 @@ tp::cli make_cli() {
 }
 
 std::optional<std::string> canonical_harness(const std::string& token) {
-    if (token == "opencode" || token == "oc") return "opencode";
-    if (token == "pi") return "pi";
-    if (token == "grok" || token == "gk") return "grok";
-    if (token == "claude" || token == "cl") return "claude";
-    if (token == "codex" || token == "cx") return "codex";
-    return std::nullopt;
+    return hb::canonical_harness_token(token);
+}
+
+/// True for the built-in root commands; anything else is a setup name or a
+/// session target handled by the shorthand dispatch in main().
+bool is_root_command(const std::string& token) {
+    return token == "bar" || token == "send" || token == "sessions" || token == "list" ||
+           token == "open" || token == "quit" || token == "setups" || token == "start";
 }
 
 }  // namespace
@@ -503,29 +505,22 @@ int main(int argc, char** argv) {
                 args.insert(args.begin(), "start");
                 args[1] = canonical;
             }
-        } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "list" &&
-                   args[0] != "open" && args[0] != "quit" && args[0] != "setups" && !args[0].empty() &&
-                   args[0][0] != '-' && args[0].find('.') == std::string::npos) {
-            // Setup-name shorthand: `hb <setup> [options]`.
+        } else if (!is_root_command(args[0]) && !args[0].empty() && args[0][0] != '-') {
+            // Setup-name or session-target shorthand: `hb <setup> [options]` starts
+            // a configured setup; `hb o1.p file f` == `hb send o1.p file f`.
             auto config = hb::load_config();
-            if (const hb::Setup* setup = hb::find_setup(config, args[0])) {
+            const hb::Setup* setup =
+                args[0].find('.') == std::string::npos ? hb::find_setup(config, args[0]) : nullptr;
+            if (setup) {
                 std::vector<std::string> rest(args.begin() + 1, args.end());
                 args = setup_start_args(*setup, rest);
             } else {
                 args.insert(args.begin(), "send");
             }
-        } else if (args[0] != "bar" && args[0] != "send" && args[0] != "sessions" && args[0] != "list" &&
-                   args[0] != "open" && args[0] != "quit" && args[0] != "setups" && !args[0].empty() &&
-                   args[0][0] != '-') {
-            // Session target shorthand: `hb o1.p file f` == `hb send o1.p file f`.
-            args.insert(args.begin(), "send");
         }
 
-        bool is_root_command = args[0] == "bar" || args[0] == "send" || args[0] == "sessions" ||
-                               args[0] == "list" || args[0] == "open" || args[0] == "quit" ||
-                               args[0] == "setups" || args[0] == "start" ||
-                               (!args[0].empty() && args[0][0] == '-');
-        if (!is_root_command) args.insert(args.begin(), "send");
+        bool root = is_root_command(args[0]) || (!args[0].empty() && args[0][0] == '-');
+        if (!root) args.insert(args.begin(), "send");
 
         tp::cli cli = make_cli();
         return cli.run(args);

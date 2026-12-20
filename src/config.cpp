@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include "state.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,13 +14,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string trim_copy(std::string value) {
-    auto not_space = [](unsigned char c) { return !std::isspace(c); };
-    value.erase(value.begin(), std::find_if(value.begin(), value.end(), not_space));
-    value.erase(std::find_if(value.rbegin(), value.rend(), not_space).base(), value.end());
-    return value;
-}
-
 std::string strip_comment(const std::string& line) {
     bool in_single = false, in_double = false;
     for (size_t i = 0; i < line.size(); ++i) {
@@ -32,7 +26,7 @@ std::string strip_comment(const std::string& line) {
 }
 
 std::string unquote(std::string value) {
-    value = trim_copy(std::move(value));
+    value = trim(std::move(value));
     if (value.size() >= 2 &&
         ((value.front() == '"' && value.back() == '"') || (value.front() == '\'' && value.back() == '\''))) {
         char quote = value.front();
@@ -61,15 +55,12 @@ std::string unquote(std::string value) {
 }
 
 std::string canonical_harness_name(const std::string& name) {
-    if (name == "oc") return "opencode";
-    if (name == "gk") return "grok";
-    if (name == "cl") return "claude";
-    if (name == "cx") return "codex";
+    if (auto canonical = canonical_harness_token(name)) return *canonical;
     return name;
 }
 
 bool valid_harness(const std::string& name) {
-    return name == "opencode" || name == "pi" || name == "grok" || name == "claude" || name == "codex";
+    return harness_info(name) != nullptr;
 }
 
 }  // namespace
@@ -77,7 +68,7 @@ bool valid_harness(const std::string& name) {
 std::optional<fs::path> config_path(bool& explicit_path) {
     explicit_path = false;
     if (const char* env = std::getenv("HB_CONFIG"); env) {
-        std::string value = trim_copy(env);
+        std::string value = trim(env);
         if (!value.empty()) {
             explicit_path = true;
             return fs::path(value);
@@ -124,14 +115,14 @@ Config load_config() {
             static_cast<unsigned char>(line[1]) == 0xbb && static_cast<unsigned char>(line[2]) == 0xbf) {
             line.erase(0, 3);
         }
-        std::string text = trim_copy(strip_comment(line));
+        std::string text = trim(strip_comment(line));
         if (text.empty()) continue;
 
         if (text.front() == '[') {
             if (text.back() != ']')
                 throw std::invalid_argument(path->string() + ":" + std::to_string(line_no) +
                                             ": malformed section header");
-            std::string section = trim_copy(text.substr(1, text.size() - 2));
+            std::string section = trim(text.substr(1, text.size() - 2));
             section = unquote(section);
             for (const char* prefix : {"setups.", "setup."}) {
                 if (section.rfind(prefix, 0) == 0) {
@@ -160,17 +151,17 @@ Config load_config() {
         if (eq == std::string::npos)
             throw std::invalid_argument(path->string() + ":" + std::to_string(line_no) +
                                         ": expected key = value");
-        std::string key = trim_copy(text.substr(0, eq));
+        std::string key = trim(text.substr(0, eq));
         std::string value = unquote(text.substr(eq + 1));
         std::string lower_key;
         for (char c : key) lower_key += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         Setup& setup = builders.back().setup;
         if (lower_key == "harness") {
-            setup.harness = canonical_harness_name(trim_copy(value));
+            setup.harness = canonical_harness_name(trim(value));
         } else if (lower_key == "planner" || lower_key == "plan" || lower_key == "p") {
-            setup.planner_model = trim_copy(value);
+            setup.planner_model = trim(value);
         } else if (lower_key == "builder" || lower_key == "build" || lower_key == "b") {
-            setup.builder_model = trim_copy(value);
+            setup.builder_model = trim(value);
         } else if (lower_key == "label" || lower_key == "name") {
             setup.label = value;
         } else if (lower_key == "description") {
@@ -189,7 +180,7 @@ Config load_config() {
         if (!valid_harness(setup.harness))
             throw std::invalid_argument(path->string() + ":" + std::to_string(builder.line) + ": setup '" +
                                         setup.name + "' has unknown harness '" + setup.harness +
-                                        "' (expected opencode, pi, grok, claude, or codex)");
+                                        "' (expected opencode, pi, grok, claude, codex, or goose)");
         config.setups.push_back(std::move(setup));
     }
     return config;

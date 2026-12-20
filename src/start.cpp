@@ -22,16 +22,8 @@ namespace fs = std::filesystem;
 namespace {
 
 std::string harness_prefix(const std::string& harness) {
-    if (harness == "pi") return "p";
-    if (harness == "claude") return "c";
-    if (harness == "codex") return "x";
-    if (harness == "grok") return "g";
+    if (const auto* info = harness_info(harness)) return info->prefix;
     return "o";
-}
-
-std::string harness_binary(const std::string& harness) {
-    if (harness == "opencode") return "opencode";
-    return harness;
 }
 
 std::string next_session_id(const StatePaths& paths, const fs::path& dir, const std::string& harness) {
@@ -82,35 +74,6 @@ std::string command_line(const std::vector<std::string>& args,
     return out;
 }
 
-std::optional<std::string> json_field(const std::string& json, const std::string& key) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return std::nullopt;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return std::nullopt;
-    ++pos;
-    while (pos < json.size() && std::isspace(static_cast<unsigned char>(json[pos]))) ++pos;
-    if (pos >= json.size() || json[pos] != '"') return std::nullopt;
-    ++pos;
-    std::string out;
-    while (pos < json.size()) {
-        char c = json[pos++];
-        if (c == '"') return out;
-        if (c == '\\' && pos < json.size()) {
-            char e = json[pos++];
-            switch (e) {
-                case 'n': out += '\n'; break;
-                case 'r': out += '\r'; break;
-                case 't': out += '\t'; break;
-                default: out += e; break;
-            }
-        } else {
-            out += c;
-        }
-    }
-    return std::nullopt;
-}
-
 std::string models_detail(const StartRequest& req) {
     std::string out;
     if (!req.planner_model.empty()) out += " · planner=" + req.planner_model;
@@ -141,11 +104,10 @@ bool executable_found(const std::string& path) { return path.find('/') != std::s
 
 void build_open_command(const Session& session, std::vector<std::string>& args,
                         std::vector<std::pair<std::string, std::string>>& env) {
-    const bool native = !session.external_id.empty() &&
-                        (session.harness == "opencode" || session.harness == "pi" || session.harness == "claude" ||
-                         session.harness == "grok" || session.harness == "codex");
+    const auto* info = harness_info(session.harness);
+    const bool native = info && info->resumable && !session.external_id.empty();
     if (native) {
-        args.push_back(resolve_executable(harness_binary(session.harness)));
+        args.push_back(resolve_executable(session.harness));
         add_recorded_model_env(session.harness, session.planner_model, session.builder_model, env);
         if (session.harness == "opencode" || session.harness == "pi") {
             args.push_back("--session");
@@ -171,7 +133,7 @@ void build_open_command(const Session& session, std::vector<std::string>& args,
 
 void build_launch(const StartRequest& req, const std::string& external_id, std::vector<std::string>& args,
                   std::vector<std::pair<std::string, std::string>>& env) {
-    std::string binary = resolve_executable(harness_binary(req.harness));
+    std::string binary = resolve_executable(req.harness);
     args.push_back(binary);
 
     add_recorded_model_env(req.harness, req.planner_model, req.builder_model, env);
@@ -323,7 +285,7 @@ int start_session(const StartRequest& req) {
                                          "--", "sh", "-c", wrapper};
             ProcessResult res = capture_process(cmd);
             if (res.ok) {
-                auto address = json_field(res.out, "address");
+                auto address = json_string_field(res.out, "address");
                 if (!address || address->empty()) {
                     finish_session(paths, req.harness, id);
                     throw std::runtime_error("herdr-core run returned unexpected output: " + res.out);
@@ -340,7 +302,7 @@ int start_session(const StartRequest& req) {
 
     if (args.empty() || !executable_found(args[0])) {
         finish_session(paths, req.harness, id);
-        throw std::runtime_error("harness binary '" + harness_binary(req.harness) + "' not found on PATH");
+        throw std::runtime_error("harness binary '" + req.harness + "' not found on PATH");
     }
     std::cout << "\xe2\x9c\x93 started " << req.harness << ' ' << id << models_detail(req)
               << " \xc2\xb7 foreground\n";
@@ -362,7 +324,7 @@ int open_session(const Session& session, bool dry_run) {
     if (args.empty() || !executable_found(args[0])) {
         const std::string missing = session.external_id.empty() && !session.terminal.empty()
                                         ? "herdr-core"
-                                        : harness_binary(session.harness);
+                                        : session.harness;
         throw std::runtime_error("'" + missing + "' not found on PATH");
     }
     std::cout << "\xe2\x9c\x93 open " << session.harness << ' ' << session.id << '\n';

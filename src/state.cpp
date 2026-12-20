@@ -174,35 +174,6 @@ std::optional<fs::path> opencode_service_path() {
     return std::nullopt;
 }
 
-std::optional<std::string> json_string_field(const std::string& json, const std::string& key) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return std::nullopt;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return std::nullopt;
-    ++pos;
-    while (pos < json.size() && std::isspace(static_cast<unsigned char>(json[pos]))) ++pos;
-    if (pos >= json.size() || json[pos] != '"') return std::nullopt;
-    ++pos;
-    std::string out;
-    while (pos < json.size()) {
-        char c = json[pos++];
-        if (c == '"') return out;
-        if (c == '\\' && pos < json.size()) {
-            char e = json[pos++];
-            switch (e) {
-                case 'n': out += '\n'; break;
-                case 'r': out += '\r'; break;
-                case 't': out += '\t'; break;
-                default: out += e; break;
-            }
-        } else {
-            out += c;
-        }
-    }
-    return std::nullopt;
-}
-
 std::string base64_encode(const std::string& in) {
     static constexpr char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string out;
@@ -607,10 +578,7 @@ std::string herdr_harness(const std::string& agent) {
 }
 
 std::string herdr_prefix(const std::string& harness) {
-    if (harness == "claude") return "c";
-    if (harness == "pi") return "p";
-    if (harness == "grok") return "g";
-    if (harness == "codex") return "x";
+    if (const auto* info = harness_info(harness)) return info->prefix;
     return "s";
 }
 
@@ -923,31 +891,80 @@ std::pair<std::string, std::string> parse_target(const std::string& target) {
     return {id, role};
 }
 
+namespace {
+
+// Single source of truth for harness metadata. Adding a harness means adding
+// one row here (plus launch/resume wiring in start.cpp and discovery if it
+// has a native session store).
+constexpr HarnessInfo kHarnesses[] = {
+    // name,        alias, prefix, abbr, rank, sgr,                    resumable
+    {"opencode", "oc", "o", "oc", 0, "38;2;122;162;247", true},
+    {"pi", "", "p", "pi", 1, "38;2;187;154;247", true},
+    {"claude", "cl", "c", "cl", 2, "38;2;255;158;100", true},
+    {"codex", "cx", "x", "cx", 3, "38;2;158;206;106", true},
+    {"grok", "gk", "g", "gk", 4, "38;2;125;207;255", true},
+    {"goose", "gs", "gs", "go", 5, "38;2;224;175;104", true},
+};
+
+}  // namespace
+
+const HarnessInfo* harness_info(const std::string& name) {
+    for (const auto& info : kHarnesses) {
+        if (name == info.name) return &info;
+    }
+    return nullptr;
+}
+
+std::optional<std::string> canonical_harness_token(const std::string& token) {
+    for (const auto& info : kHarnesses) {
+        if (token == info.name) return std::string(info.name);
+        if (info.alias[0] != '\0' && token == info.alias) return std::string(info.name);
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> json_string_field(const std::string& json, const std::string& key) {
+    std::string needle = "\"" + key + "\"";
+    auto pos = json.find(needle);
+    if (pos == std::string::npos) return std::nullopt;
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string::npos) return std::nullopt;
+    ++pos;
+    while (pos < json.size() && std::isspace(static_cast<unsigned char>(json[pos]))) ++pos;
+    if (pos >= json.size() || json[pos] != '"') return std::nullopt;
+    ++pos;
+    std::string out;
+    while (pos < json.size()) {
+        char c = json[pos++];
+        if (c == '"') return out;
+        if (c == '\\' && pos < json.size()) {
+            char e = json[pos++];
+            switch (e) {
+                case 'n': out += '\n'; break;
+                case 'r': out += '\r'; break;
+                case 't': out += '\t'; break;
+                default: out += e; break;
+            }
+        } else {
+            out += c;
+        }
+    }
+    return std::nullopt;
+}
+
 int harness_rank(const std::string& name) {
-    if (name == "opencode") return 0;
-    if (name == "pi") return 1;
-    if (name == "claude") return 2;
-    if (name == "codex") return 3;
-    if (name == "grok") return 4;
+    if (const auto* info = harness_info(name)) return info->rank;
     return 10;
 }
 
 std::string harness_abbr(const std::string& name) {
-    if (name == "opencode") return "oc";
-    if (name == "pi") return "pi";
-    if (name == "claude") return "cl";
-    if (name == "codex") return "cx";
-    if (name == "grok") return "gk";
+    if (const auto* info = harness_info(name)) return info->abbr;
     if (name.size() <= 2) return name;
     return name.substr(0, 2);
 }
 
 std::string harness_sgr(const std::string& name) {
-    if (name == "opencode") return "38;2;122;162;247";
-    if (name == "pi") return "38;2;187;154;247";
-    if (name == "claude") return "38;2;255;158;100";
-    if (name == "codex") return "38;2;158;206;106";
-    if (name == "grok") return "38;2;125;207;255";
+    if (const auto* info = harness_info(name)) return info->sgr;
     return "38;2;200;211;245";
 }
 

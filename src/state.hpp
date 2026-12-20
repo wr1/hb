@@ -48,6 +48,29 @@ bool opencode_create_session(const std::string& title, const std::filesystem::pa
                              std::string& id_out, std::string& error);
 bool opencode_switch_role(const Session& session, const std::string& role, std::string& error);
 
+/// Metadata for a known harness: session-id prefix, bar abbreviation, display
+/// order, color, canonical CLI/config alias, and whether the harness CLI can
+/// resume a session by its native id.
+struct HarnessInfo {
+    const char* name;
+    const char* alias;  // short CLI/config token ("" when there is none)
+    const char* prefix; // session-id prefix, e.g. "o" for opencode
+    const char* abbr;   // bar abbreviation when compressed, e.g. "oc"
+    int rank;           // bar display order
+    const char* sgr;    // 256/truecolor SGR fragment
+    bool resumable;     // harness CLI can resume a session by native id
+};
+
+/// Registry lookup for a harness; nullptr for unknown names.
+const HarnessInfo* harness_info(const std::string& name);
+
+/// Canonical harness name for a CLI/config token (full name or alias);
+/// nullopt when the token is not a known harness.
+std::optional<std::string> canonical_harness_token(const std::string& token);
+
+/// Extract the first string value of `"key"` from a JSON fragment.
+std::optional<std::string> json_string_field(const std::string& json, const std::string& key);
+
 int harness_rank(const std::string& name);
 std::string harness_abbr(const std::string& name);
 /// 256/truecolor SGR fragment, e.g. "38;2;122;162;247".
