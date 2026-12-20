@@ -33,3 +33,9 @@ same with pi grok claude codex
 
 # open
 hb open o1 opens that session's CLI: opencode --session <id>. Other harnesses resume by id, or herdr-core attach when the session only has a managed terminal. 
+
+# goose
+- single model: builder (or the only model) → GOOSE_MODEL; provider/model shorthand also sets GOOSE_PROVIDER
+- start: goose session --name <label> (always named, so open can resume by name)
+- discovery: ~/.local/share/goose/sessions/sessions.db → gs1, gs2, …; newest active while a goose process runs in the dir
+- open: goose session --resume --session-id <id>, or --resume --name <label>

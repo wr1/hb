@@ -112,7 +112,7 @@ planner = "grok-4.7"
 builder = "grok-4.7"
 
 [pi-local]
-harness = "pi"          # quoted or bare values, aliases oc/pi/gk/cl/cx work
+harness = "pi"          # quoted or bare values, aliases oc/pi/gk/cl/cx/gs work
 planner = "flash/qwen3.8-flash-next"
 builder = "qwen4/qwen4-35b-a3b"
 label = "pi local"
@@ -121,6 +121,10 @@ label = "pi local"
 harness = "claude"
 planner = "opus"
 builder = "sonnet"
+
+[setups.goose-local]   # goose is single-model: builder (or the only model) wins
+harness = "goose"
+builder = "qwen4/qwen4-35b-a3b"
 ```
 
 Select a setup by name (any of these forms):
@@ -158,11 +162,13 @@ hb pi p=flash/qwen3.8-flash-next b=qwen4/qwen4-35b-a3b
 hb grok p=grok-4.6 b=grok-4.7
 hb claude p=opus b=sonnet
 hb codex p=<planner-model> b=<builder-model>
+hb goose qwen4/qwen4-35b-a3b          # single model: builder (or the only one) wins
 
 # harness aliases and naming
 hb oc p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5 --name refactor
 hb cl opus sonnet -n review
 hb pi flash/qwen3.8-flash-next qwen4/qwen4-35b-a3b
+hb gs p=anthropic/claude-sonnet-4-6 --name review
 
 hb opencode p=opencode-go/glm-5.4 b=opencode-go/claude-sonnet-5 --dry-run
 hb pi p=fast b=smart --foreground
@@ -171,8 +177,8 @@ hb pi p=fast b=smart --foreground
 Options for every harness: `--planner/-p`, `--builder/-b`, `--name/-n`,
 `--dry-run` (print alias + command/env without starting or writing state), and
 `--foreground/--fg` (skip herdr and run in this terminal). Harness aliases: `oc`
-(opencode), `pi`, `gk` (grok), `cl` (claude), `cx` (codex). Explicit
-`hb start <harness> …` works too.
+(opencode), `pi`, `gk` (grok), `cl` (claude), `cx` (codex), `gs` (goose).
+Explicit `hb start <harness> …` works too.
 
 ### Listing, opening, and quitting sessions
 
@@ -187,9 +193,10 @@ waits until the CLI exits:
 | claude | `claude --resume <external_id>` |
 | grok | `grok --resume <external_id>` |
 | codex | `codex resume <external_id>` |
+| goose | `goose session --resume --session-id <external_id>`, or `goose session --resume --name <label>` when only a label is known |
 
 A session that has no native id but does have a herdr terminal (typical for
-sessions `hb` started in pi, claude, grok, or codex) is opened with
+sessions `hb` started in pi, claude, grok, codex, or goose) is opened with
 `herdr-core attach <terminal>`. `--dry-run` prints the command and does not
 launch it.
 
@@ -208,6 +215,7 @@ How each harness gets the models:
 | claude | `--model <builder>` (or the only model given), `--name` when given |
 | grok | `--model <builder>` (or the only model given) |
 | codex | `-m <builder>` (or the only model given) |
+| goose | `goose session --name <label>` with `GOOSE_MODEL` (builder model, or the only one given); a `provider/model` shorthand also sets `GOOSE_PROVIDER`. Every hb-started goose session gets a name so `hb open` can resume it by name |
 
 Every launch also exports `HB_PLANNER_MODEL` and `HB_BUILDER_MODEL` to the
 harness and records both models in the session registry, so adapters and
@@ -233,7 +241,7 @@ before the existing prompt, so starship stays in place.
 
 ## Session registry
 
-Harnesses (opencode, pi, claude, codex, grok, …) register sessions as
+Harnesses (opencode, pi, claude, codex, grok, goose, …) register sessions as
 `*.session` files in the state directory. The state directory is
 `$HB_STATE_DIR`, else `$XDG_STATE_HOME/harnessbar`, else `~/.local/state/harnessbar`.
 
@@ -254,14 +262,34 @@ so no hook is needed for opencode:
 Set `HB_OPENCODE_DB=/path/to/opencode.db` to point at another database, or
 `HB_OPENCODE_DB=none` to disable discovery (the tests do this).
 
+### goose auto-discovery
+
+goose sessions for the current directory are discovered automatically from
+`~/.local/share/goose/sessions/sessions.db` (or `$XDG_DATA_HOME/goose/sessions/
+sessions.db`; goose ≥ 1.10 stores sessions in SQLite, not `.jsonl` files), so
+no hook is needed:
+
+- unarchived `user` sessions whose `working_dir` matches the current directory
+  are shown, most recently updated first, as `gs1`, `gs2`, … (up to 9)
+- the session name (falling back to its description) becomes the label in
+  `hb sessions`; the `YYYYMMDD_<n>` id is recorded as `external_id`
+- goose's database has no busy/idle state, so the newest session is **active**
+  only while a goose process runs in that directory; otherwise it is **done**
+- `hb open gs1` resumes the real session with
+  `goose session --resume --session-id <external_id>`
+
+Set `HB_GOOSE_DB=/path/to/sessions.db` to point at another database, or
+`HB_GOOSE_DB=none` to disable discovery (the tests do this).
+
 ### herdr session discovery
 
 Live non-opencode agent terminals managed by herdr are discovered automatically
 via `herdr-core ls --json` and `herdr-core get <t> --json`:
 
 - maps `claude-code` → `claude` (`c1`, `c2`, …), `pi` → `pi` (`p1`, …),
-  `grok` → `grok` (`g1`, …), `codex` → `codex` (`x1`, …); shells and opencode
-  terminals are ignored (opencode comes from its DB/registry)
+  `grok` → `grok` (`g1`, …), `codex` → `codex` (`x1`, …); shells, opencode, and
+  goose terminals are ignored (opencode and goose come from their own
+  session databases)
 - matches the terminal's **foreground process cwd** to the bar directory, so a
   terminal launched elsewhere with `cd` into the repo is picked up
 - `working`/`blocked`/`idle` map to active `●`; `done`/`error` map to done `✓`
@@ -300,8 +328,9 @@ examples/add-session.sh opencode o1 active planner   # on start
 examples/add-session.sh opencode o1 done             # on exit
 ```
 
-Harness display order is `opencode`, `pi`, `claude`, `codex`, `grok`, then
-others alphabetically; sessions within a harness sort naturally (`o2` before `o10`).
+Harness display order is `opencode`, `pi`, `claude`, `codex`, `grok`, `goose`,
+then others alphabetically; sessions within a harness sort naturally (`o2`
+before `o10`).
 
 ## Delivery
 

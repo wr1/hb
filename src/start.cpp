@@ -115,6 +115,11 @@ void build_open_command(const Session& session, std::vector<std::string>& args,
         } else if (session.harness == "claude" || session.harness == "grok") {
             args.push_back("--resume");
             args.push_back(session.external_id);
+        } else if (session.harness == "goose") {
+            args.push_back("session");
+            args.push_back("--resume");
+            args.push_back("--session-id");
+            args.push_back(session.external_id);
         } else {
             args.push_back("resume");
             args.push_back(session.external_id);
@@ -125,6 +130,16 @@ void build_open_command(const Session& session, std::vector<std::string>& args,
         args.push_back(resolve_executable("herdr-core"));
         args.push_back("attach");
         args.push_back(session.terminal);
+        return;
+    }
+    // goose sessions started by hb carry their name; resume by name when the
+    // native id is unknown (e.g. after the managed terminal is gone).
+    if (session.harness == "goose" && !session.label.empty()) {
+        args.push_back(resolve_executable(session.harness));
+        args.push_back("session");
+        args.push_back("--resume");
+        args.push_back("--name");
+        args.push_back(session.label);
         return;
     }
     throw std::runtime_error("session '" + session.id + "' has no " + session.harness +
@@ -185,6 +200,24 @@ void build_launch(const StartRequest& req, const std::string& external_id, std::
             args.push_back("--model");
             args.push_back(req.planner_model);
         }
+    } else if (req.harness == "goose") {
+        // goose is single-model: the builder model (or the only one given) picks
+        // GOOSE_MODEL; a provider/model shorthand also sets GOOSE_PROVIDER.
+        args.push_back("session");
+        const std::string& model = !req.builder_model.empty() ? req.builder_model : req.planner_model;
+        if (!model.empty()) {
+            auto slash = model.find('/');
+            if (slash != std::string::npos && slash > 0 && slash + 1 < model.size()) {
+                env.emplace_back("GOOSE_PROVIDER", model.substr(0, slash));
+                env.emplace_back("GOOSE_MODEL", model.substr(slash + 1));
+            } else {
+                env.emplace_back("GOOSE_MODEL", model);
+            }
+        }
+        if (!req.name.empty()) {
+            args.push_back("--name");
+            args.push_back(req.name);
+        }
     } else {
         throw std::invalid_argument("unknown harness '" + req.harness + "'");
     }
@@ -244,9 +277,15 @@ int start_session(const StartRequest& req) {
         }
     }
 
+    // goose has no pre-created session id, so every hb-started goose session
+    // gets a name: `hb open` can then resume it by name after the managed
+    // terminal is gone.
+    StartRequest launch = req;
+    if (launch.harness == "goose" && launch.name.empty()) launch.name = title;
+
     std::vector<std::string> args;
     std::vector<std::pair<std::string, std::string>> env;
-    build_launch(req, external_id, args, env);
+    build_launch(launch, external_id, args, env);
 
     if (req.dry_run) {
         std::cout << "session: " << req.harness << ' ' << id << '\n';

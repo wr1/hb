@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <netdb.h>
 #include <set>
@@ -155,6 +156,21 @@ std::optional<fs::path> opencode_db_path() {
     }
     if (const char* home = std::getenv("HOME"); home && *home) {
         return fs::path(home) / ".local" / "share" / "opencode" / "opencode.db";
+    }
+    return std::nullopt;
+}
+
+std::optional<fs::path> goose_db_path() {
+    if (const char* env = std::getenv("HB_GOOSE_DB")) {
+        std::string v = trim(env);
+        if (v.empty() || v == "0" || v == "off" || v == "none" || v == "false") return std::nullopt;
+        return fs::path(v);
+    }
+    if (const char* xdg = std::getenv("XDG_DATA_HOME")) {
+        return fs::path(xdg) / "goose" / "sessions" / "sessions.db";
+    }
+    if (const char* home = std::getenv("HOME")) {
+        return fs::path(home) / ".local" / "share" / "goose" / "sessions" / "sessions.db";
     }
     return std::nullopt;
 }
@@ -378,11 +394,10 @@ bool opencode_api_deliver(const Session& session, const std::string& kind, const
     return opencode_http_post(svc, path, body, response, error);
 }
 
-bool process_is_opencode_tui(const fs::path& proc_dir) {
+std::vector<std::string> parse_cmdline(const fs::path& proc_dir) {
     std::ifstream cmd(proc_dir / "cmdline", std::ios::binary);
-    if (!cmd) return false;
+    if (!cmd) return {};
     std::string raw((std::istreambuf_iterator<char>(cmd)), std::istreambuf_iterator<char>());
-    if (raw.empty()) return false;
     std::vector<std::string> argv;
     std::string token;
     for (char c : raw) {
@@ -394,16 +409,11 @@ bool process_is_opencode_tui(const fs::path& proc_dir) {
         }
     }
     if (!token.empty()) argv.push_back(token);
-    if (argv.empty()) return false;
-    bool is_opencode = fs::path(argv[0]).filename() == "opencode";
-    if (!is_opencode) return false;
-    for (const auto& a : argv) {
-        if (a == "--service" || a == "serve" || a == "service") return false;
-    }
-    return true;
+    return argv;
 }
 
-bool opencode_tui_open_in(const fs::path& dir) {
+/// True when some process runs with cwd == dir and its argv satisfies `accept`.
+bool process_open_in(const fs::path& dir, const std::function<bool(const std::vector<std::string>&)>& accept) {
     std::error_code ec;
     const std::string target = normalized_dir(dir);
     for (const auto& entry : fs::directory_iterator("/proc", ec)) {
@@ -415,9 +425,26 @@ bool opencode_tui_open_in(const fs::path& dir) {
         fs::path cwd = fs::read_symlink(entry.path() / "cwd", link_ec);
         if (link_ec || cwd.empty()) continue;
         if (normalized_dir(cwd) != target) continue;
-        if (process_is_opencode_tui(entry.path())) return true;
+        auto argv = parse_cmdline(entry.path());
+        if (!argv.empty() && accept(argv)) return true;
     }
     return false;
+}
+
+bool opencode_tui_open_in(const fs::path& dir) {
+    return process_open_in(dir, [](const std::vector<std::string>& argv) {
+        if (fs::path(argv[0]).filename() != "opencode") return false;
+        for (const auto& a : argv) {
+            if (a == "--service" || a == "serve" || a == "service") return false;
+        }
+        return true;
+    });
+}
+
+bool goose_process_open_in(const fs::path& dir) {
+    return process_open_in(dir, [](const std::vector<std::string>& argv) {
+        return fs::path(argv[0]).filename() == "goose";
+    });
 }
 
 std::vector<Session> discover_opencode(const fs::path& dir, const std::set<std::string>& excluded_external_ids,
@@ -487,6 +514,75 @@ std::vector<Session> discover_opencode(const fs::path& dir, const std::set<std::
         bool generating = row.busy > row.idle;
         s.status = (generating || (!active_raw_id.empty() && row.id == active_raw_id)) ? "active" : "done";
         s.label = row.title;
+        s.external_id = row.id;
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+
+/// Discover goose sessions for `dir` from goose's sessions.db (since goose
+/// 1.10 the session store is a SQLite database, not .jsonl files).
+std::vector<Session> discover_goose(const fs::path& dir, const std::set<std::string>& excluded_external_ids,
+                                    const std::set<std::string>& used_ids) {
+    std::vector<Session> out;
+    auto db_path = goose_db_path();
+    if (!db_path) return out;
+    std::error_code ec;
+    if (!fs::is_regular_file(*db_path, ec)) return out;
+
+    sqlite3* db = nullptr;
+    if (sqlite3_open_v2(db_path->c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+        if (db) sqlite3_close(db);
+        return out;
+    }
+    sqlite3_busy_timeout(db, 250);
+
+    const char* sql =
+        "SELECT id, COALESCE(NULLIF(name, ''), description), COALESCE(working_dir, '') "
+        "FROM sessions "
+        "WHERE archived_at IS NULL AND session_type = 'user' "
+        "ORDER BY updated_at DESC LIMIT 200";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        sqlite3_close(db);
+        return out;
+    }
+
+    const std::string wanted = normalized_dir(dir);
+    struct Row {
+        std::string id;
+        std::string label;
+    };
+    std::vector<Row> rows;
+    constexpr size_t kMaxSessions = 9;
+    while (sqlite3_step(stmt) == SQLITE_ROW && rows.size() < kMaxSessions) {
+        const unsigned char* raw_dir = sqlite3_column_text(stmt, 2);
+        if (!raw_dir || normalized_dir(reinterpret_cast<const char*>(raw_dir)) != wanted) continue;
+        const unsigned char* raw_id = sqlite3_column_text(stmt, 0);
+        const unsigned char* raw_label = sqlite3_column_text(stmt, 1);
+        Row row;
+        row.id = raw_id ? reinterpret_cast<const char*>(raw_id) : "";
+        row.label = raw_label ? reinterpret_cast<const char*>(raw_label) : "";
+        if (row.id.empty()) continue;
+        rows.push_back(std::move(row));
+    }
+    sqlite3_finalize(stmt);
+    sqlite3_close(db);
+
+    if (rows.empty()) return out;
+    // goose's DB has no busy/idle state, so the newest session counts as active
+    // only while a goose process runs in this directory (like the opencode TUI check).
+    std::string active_id = goose_process_open_in(dir) ? rows.front().id : "";
+    size_t alias_num = 1;
+    for (const auto& row : rows) {
+        if (excluded_external_ids.count(row.id)) continue;
+        while (used_ids.count("gs" + std::to_string(alias_num))) ++alias_num;
+        Session s;
+        s.harness = "goose";
+        s.id = "gs" + std::to_string(alias_num++);
+        s.role = "p";
+        s.status = (!active_id.empty() && row.id == active_id) ? "active" : "done";
+        s.label = row.label;
         s.external_id = row.id;
         out.push_back(std::move(s));
     }
@@ -582,7 +678,9 @@ std::string herdr_prefix(const std::string& harness) {
     return "s";
 }
 
-/// Discover live non-opencode agent sessions from herdr terminals whose foreground process works in `dir`.
+/// Discover live agent sessions from herdr terminals whose foreground process works in `dir`.
+/// opencode and goose are intentionally absent: they come from their own session
+/// databases, so mapping their herdr terminals would duplicate those entries.
 std::vector<Session> discover_herdr(const fs::path& dir,
                                     const std::set<std::pair<std::string, std::string>>& existing_ids,
                                     const std::set<std::string>& excluded_terminals) {
@@ -613,7 +711,7 @@ std::vector<Session> discover_herdr(const fs::path& dir,
         if (!address || !agent || !state) continue;
         if (*state != "live" || address->empty() || excluded_terminals.count(*address)) continue;
         std::string harness = herdr_harness(*agent);
-        if (harness.empty()) continue;  // opencode comes from its own DB/registry; shells are ignored
+        if (harness.empty()) continue;  // opencode/goose come from their own DBs; shells are ignored
 
         ProcessResult detail = capture_process({hc, "get", *address, "--json"});
         if (!detail.ok || detail.out.empty()) continue;
@@ -700,6 +798,21 @@ std::vector<Session> load_sessions(const StatePaths& paths, const fs::path& dir)
         if (!s.external_id.empty()) excluded_external_ids.insert(s.external_id);
     }
     for (auto& s : discover_opencode(dir, excluded_external_ids, used_opencode_ids)) {
+        auto same = std::find_if(sessions.begin(), sessions.end(), [&](const Session& existing) {
+            return existing.harness == s.harness && existing.id == s.id;
+        });
+        if (same == sessions.end()) sessions.push_back(std::move(s));
+    }
+
+    // Auto-discover goose sessions for this directory unless disabled/overridden.
+    std::set<std::string> excluded_goose_ids;
+    std::set<std::string> used_goose_ids;
+    for (const auto& s : sessions) {
+        if (s.harness != "goose") continue;
+        used_goose_ids.insert(s.id);
+        if (!s.external_id.empty()) excluded_goose_ids.insert(s.external_id);
+    }
+    for (auto& s : discover_goose(dir, excluded_goose_ids, used_goose_ids)) {
         auto same = std::find_if(sessions.begin(), sessions.end(), [&](const Session& existing) {
             return existing.harness == s.harness && existing.id == s.id;
         });

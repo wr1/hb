@@ -22,6 +22,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 export HB_STATE_DIR="$tmp/state"
 export HB_OPENCODE_DB="none"
 export HB_OPENCODE_SERVICE_JSON="none"
+export HB_GOOSE_DB="none"
 : > "$tmp/config.toml"
 export HB_CONFIG="$tmp/config.toml"
 export HB_HERDR_DISCOVERY=none
@@ -142,6 +143,51 @@ opencode_sessions=$(cd "$tmp/opencode-repo" && HB_STATE_DIR="$tmp/empty-state" H
 )
 grep -q '"external_id":"ses_new"' "$tmp/empty-state/inbox/opencode-o1.jsonl" ||
   fail "opencode delivery did not record external id"
+
+# --- goose auto-discovery from its sessions.db
+mkdir -p "$tmp/goose-repo" "$tmp/goose-other"
+python3 - "$tmp/goose.db" "$tmp/goose-repo" "$tmp/goose-other" <<'PY'
+import sqlite3, sys
+db, repo, other = sys.argv[1], sys.argv[2], sys.argv[3]
+con = sqlite3.connect(db)
+con.execute("""CREATE TABLE sessions (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+  session_type TEXT NOT NULL DEFAULT 'user', working_dir TEXT NOT NULL,
+  created_at TIMESTAMP, updated_at TIMESTAMP, archived_at TIMESTAMP)""")
+rows = [
+  ("20260101_1", "Goose fresh", "", "user", repo, "2026-01-01 10:00:00", "2026-01-03 10:00:00", None),
+  ("20260101_2", "", "Fallback description", "user", repo, "2026-01-01 09:00:00", "2026-01-02 09:00:00", None),
+  ("20260101_3", "Archived", "", "user", repo, "2026-01-01 08:00:00", "2026-01-04 08:00:00", "2026-01-04 09:00:00"),
+  ("20260101_4", "Elsewhere", "", "user", other, "2026-01-01 07:00:00", "2026-01-05 07:00:00", None),
+  ("20260101_5", "Scheduled run", "", "schedule", repo, "2026-01-01 06:00:00", "2026-01-06 06:00:00", None),
+]
+con.executemany("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)", rows)
+con.commit()
+PY
+goose_env=(HB_STATE_DIR="$tmp/empty-state" HB_GOOSE_DB="$tmp/goose.db" HB_OPENCODE_DB=none)
+goose_bar=$(env "${goose_env[@]}" "$BIN" bar --dir "$tmp/goose-repo" --no-color)
+echo "goose: $goose_bar"
+[[ "$goose_bar" == *"goose / ✓ gs1 / ✓ gs2"* ]] || fail "unexpected goose discovery bar: $goose_bar"
+goose_sessions=$(cd "$tmp/goose-repo" && env "${goose_env[@]}" "$BIN" sessions)
+[[ "$goose_sessions" == *"Goose fresh"* && "$goose_sessions" == *"Fallback description"* ]] ||
+  fail "goose sessions listing wrong: $goose_sessions"
+[[ "$goose_sessions" != *"Archived"* && "$goose_sessions" != *"Elsewhere"* && "$goose_sessions" != *"Scheduled"* ]] ||
+  fail "goose discovery included unwanted sessions: $goose_sessions"
+out=$(cd "$tmp/goose-repo" && env "${goose_env[@]}" "$BIN" gs1.p msg "hello goose")
+[[ "$out" == *"delivered → goose gs1.p"* ]] || fail "goose delivery failed: $out"
+grep -q '"external_id":"20260101_1"' "$tmp/empty-state/inbox/goose-gs1.jsonl" ||
+  fail "goose delivery did not record external id"
+# the newest session turns active while a goose process runs in the directory
+(
+  cd "$tmp/goose-repo"
+  exec -a goose sleep 30
+) &
+fake_goose_pid=$!
+sleep 0.3
+goose_bar_active=$(env "${goose_env[@]}" "$BIN" bar --dir "$tmp/goose-repo" --no-color)
+kill "$fake_goose_pid" 2>/dev/null || true
+wait "$fake_goose_pid" 2>/dev/null || true
+[[ "$goose_bar_active" == *"goose / ● gs1.p"* ]] || fail "goose active state wrong: $goose_bar_active"
 
 # --- real opencode API prompt delivery (against a fake HTTP service)
 cat > "$tmp/fake_api.py" <<'PY'
@@ -269,8 +315,17 @@ dry5=$(env "${start_dry_env[@]}" "$BIN" claude opus sonnet --dry-run --name cl-t
   fail "claude dry-run wrong: $dry5"
 dry6=$(env "${start_dry_env[@]}" "$BIN" cx gpt-planner gpt-builder --dry-run)
 [[ "$dry6" == *"session: codex x1"* && "$dry6" == *"-m gpt-builder"* ]] || fail "codex dry-run wrong: $dry6"
+dry7=$(env "${start_dry_env[@]}" "$BIN" goose qwen4/qwen4-35b-a3b --dry-run)
+[[ "$dry7" == *"session: goose gs1"* && "$dry7" == *"GOOSE_PROVIDER=qwen4"* && "$dry7" == *"GOOSE_MODEL=qwen4-35b-a3b"* &&
+   "$dry7" == *"goose session --name 'hb goose gs1'"* ]] || fail "goose dry-run wrong: $dry7"
+dry8=$(env "${start_dry_env[@]}" "$BIN" gs p=anthropic/claude-sonnet-4-6 --dry-run --name g-test)
+[[ "$dry8" == *"session: goose gs1"* && "$dry8" == *"GOOSE_PROVIDER=anthropic"* && "$dry8" == *"GOOSE_MODEL=claude-sonnet-4-6"* &&
+   "$dry8" == *"name: g-test"* && "$dry8" == *"--name g-test"* ]] || fail "goose alias dry-run wrong: $dry8"
+dry9=$(env "${start_dry_env[@]}" "$BIN" goose sonnet-only --dry-run)
+[[ "$dry9" == *"GOOSE_MODEL=sonnet-only"* && "$dry9" != *"GOOSE_PROVIDER"* ]] || fail "goose bare-model dry-run wrong: $dry9"
 [[ ! -d "$tmp/dry-state/sessions" ]] || fail "dry-run wrote session files"
 "$BIN" start --help | grep -q "opencode" || fail "start help missing harnesses"
+"$BIN" start --help | grep -q "goose" || fail "start help missing goose"
 "$BIN" oc --help | grep -q "planner" || fail "harness alias help wrong"
 
 # --- config file setups
@@ -292,6 +347,11 @@ label = "pi local"
 harness = "gk"
 planner = "grok-4.6"
 builder = "grok-4.7"
+
+[setups.goose-local]
+harness = "gs"   # harness aliases work for goose too
+builder = "qwen4/qwen4-35b-a3b"
+label = "goose local"
 EOF
 setup_list=$(HB_CONFIG="$tmp/setups.toml" "$BIN" setups)
 echo "setups: $setup_list"
@@ -328,10 +388,15 @@ dry_pi_setup=$(HB_CONFIG="$tmp/setups.toml" HB_STATE_DIR="$tmp/dry-state" HB_OPE
 [[ "$dry_pi_setup" == *"session: pi p1"* && "$dry_pi_setup" == *"name: override"* &&
    "$dry_pi_setup" == *"--model qwen4/qwen4-35b"* && "$dry_pi_setup" == *"--models flash/qwen3.8,qwen4/qwen4-35b"* ]] ||
   fail "pi setup expansion wrong: $dry_pi_setup"
+dry_goose_setup=$(HB_CONFIG="$tmp/setups.toml" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
+                  HB_OPENCODE_SERVICE_JSON=none "$BIN" goose-local --dry-run)
+[[ "$dry_goose_setup" == *"session: goose gs1"* && "$dry_goose_setup" == *"name: goose local"* &&
+   "$dry_goose_setup" == *"GOOSE_PROVIDER=qwen4"* && "$dry_goose_setup" == *"GOOSE_MODEL=qwen4-35b-a3b"* ]] ||
+  fail "goose setup expansion wrong: $dry_goose_setup"
 
 # --- bundled opencode profiles in examples/config.toml
 examples_config="$repo_root/examples/config.toml"
-for profile in oc-ds41 oc-mm4 oc-glm54 grok47; do
+for profile in oc-ds41 oc-mm4 oc-glm54 grok47 goose-local; do
   dry_profile=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
                 HB_OPENCODE_SERVICE_JSON=none "$BIN" "$profile" --dry-run)
   [[ "$dry_profile" == *"session: "* && "$dry_profile" == *"command: "* ]] ||
@@ -357,6 +422,11 @@ dry_grok47=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENC
 [[ "$dry_grok47" == *"session: grok g1"* && "$dry_grok47" == *"HB_PLANNER_MODEL=grok-4.7"* &&
    "$dry_grok47" == *"HB_BUILDER_MODEL=grok-4.7"* && "$dry_grok47" == *"--model grok-4.7"* ]] ||
   fail "grok47 models wrong: $dry_grok47"
+dry_goose_example=$(HB_CONFIG="$examples_config" HB_STATE_DIR="$tmp/dry-state" HB_OPENCODE_DB=none \
+                    HB_OPENCODE_SERVICE_JSON=none "$BIN" goose-local --dry-run)
+[[ "$dry_goose_example" == *"session: goose gs1"* && "$dry_goose_example" == *"GOOSE_PROVIDER=qwen4"* &&
+   "$dry_goose_example" == *"GOOSE_MODEL=qwen4-35b-a3b"* ]] ||
+  fail "goose-local example wrong: $dry_goose_example"
 if HB_CONFIG="$tmp/setups.toml" "$BIN" start nope --dry-run >"$tmp/o" 2>"$tmp/e"; then
   fail "unknown setup should fail"
 fi
@@ -516,6 +586,21 @@ status=done
 label=codex-resume
 external_id=ses_codex_9
 EOF
+cat > "$tmp/open-state/sessions/goose-gs1.session" <<'EOF'
+harness=goose
+id=gs1
+role=p
+status=done
+label=goose-resume
+external_id=20260101_9
+EOF
+cat > "$tmp/open-state/sessions/goose-gs2.session" <<'EOF'
+harness=goose
+id=gs2
+role=p
+status=done
+label=goose-by-name
+EOF
 cat > "$tmp/open-state/sessions/pi-p8.session" <<'EOF'
 harness=pi
 id=p8
@@ -532,6 +617,14 @@ EOF
 chmod +x "$tmp/fakebin/opencode"
 export FAKE_OPEN_LOG="$tmp/open.log"
 : > "$FAKE_OPEN_LOG"
+cat > "$tmp/fakebin/goose" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FAKE_GOOSE_LOG:?}"
+exit 0
+EOF
+chmod +x "$tmp/fakebin/goose"
+export FAKE_GOOSE_LOG="$tmp/goose-open.log"
+: > "$FAKE_GOOSE_LOG"
 open_env=(HB_STATE_DIR="$tmp/open-state" HB_OPENCODE_DB=none HB_HERDR_DISCOVERY=none PATH="$fake_path")
 dry=$(env "${open_env[@]}" "$BIN" open o1 --dry-run)
 echo "open dry: $dry"
@@ -556,6 +649,13 @@ dry_g=$(env "${open_env[@]}" "$BIN" open g9 --dry-run)
 [[ "$dry_g" == *"grok --resume ses_grok_9"* ]] || fail "open grok dry-run wrong: $dry_g"
 dry_x=$(env "${open_env[@]}" "$BIN" open x9 --dry-run)
 [[ "$dry_x" == *"codex resume ses_codex_9"* ]] || fail "open codex dry-run wrong: $dry_x"
+dry_g1=$(env "${open_env[@]}" "$BIN" open gs1 --dry-run)
+[[ "$dry_g1" == *"goose session --resume --session-id 20260101_9"* ]] || fail "open goose dry-run wrong: $dry_g1"
+dry_g2=$(env "${open_env[@]}" "$BIN" open goose-by-name --dry-run)
+[[ "$dry_g2" == *"goose session --resume --name goose-by-name"* ]] || fail "open goose-by-name dry-run wrong: $dry_g2"
+out=$(env "${open_env[@]}" "$BIN" open gs2)
+[[ "$out" == *"open goose gs2"* ]] || fail "open goose output wrong: $out"
+grep -q -- "session --resume --name goose-by-name" "$FAKE_GOOSE_LOG" || fail "open did not exec goose: $(cat "$FAKE_GOOSE_LOG")"
 if env "${open_env[@]}" "$BIN" open nowhere >"$tmp/o" 2>"$tmp/e"; then
   fail "session with nothing to open should fail"
 fi
@@ -693,6 +793,21 @@ assert p2['body']['delivery'] == 'queue', p2
 assert p2['body']['files'][0]['uri'].startswith('file:///'), p2
 PY
 
+# --- starting goose through hb (fake herdr): always named so it can be resumed
+: > "$FAKE_HERDR_LOG"
+out=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none PATH="$fake_path" "$BIN" goose qwen4/qwen4-35b-a3b --name goose-test)
+echo "start goose: $out"
+[[ "$out" == *"started goose gs1"* && "$out" == *"herdr hb-goose-gs1 (t999)"* ]] ||
+  fail "goose start output wrong: $out"
+grep -q -- "GOOSE_PROVIDER=qwen4 GOOSE_MODEL=qwen4-35b-a3b" "$FAKE_HERDR_LOG" || fail "goose start missing model env"
+grep -q -- "goose session --name goose-test" "$FAKE_HERDR_LOG" || fail "goose start missing session subcommand"
+grep -q -- "__finish goose gs1" "$FAKE_HERDR_LOG" || fail "goose start missing finish"
+goose_start_bar=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none "$BIN" bar --dir "$tmp/repo" --no-color)
+[[ "$goose_start_bar" == *"goose / ● gs1.p"* ]] || fail "goose started session wrong in bar: $goose_start_bar"
+out=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none PATH="$fake_path" "$BIN" open gs1)
+[[ "$out" == *"open goose gs1"* ]] || fail "goose open output wrong: $out"
+grep -q -- "attach t999" "$FAKE_HERDR_LOG" || fail "goose open did not attach: $(cat "$FAKE_HERDR_LOG")"
+
 # --- CLI surface
 "$BIN" --help >/dev/null
 "$BIN" -j | grep -q '"name": "file"' || fail "-j missing file command"
@@ -701,6 +816,7 @@ PY
 "$BIN" -j | grep -q '"name": "quit"' || fail "-j missing quit command"
 "$BIN" -j | grep -q '"name": "open"' || fail "-j missing open command"
 "$BIN" -j | grep -q '"name": "opencode"' || fail "-j missing start harnesses"
+"$BIN" -j | grep -q '"name": "goose"' || fail "-j missing goose start harness"
 "$BIN" sessions | grep -q "opencode" || fail "sessions listing missing harness"
 
 # --- width compression + right-aligned help hint

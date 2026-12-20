@@ -312,9 +312,10 @@ std::vector<tp::option> start_option_defs() {
 }
 
 bool reserved_setup_name(const std::string& name) {
-    static const char* reserved[] = {"bar",   "start", "send",   "sessions", "list", "open", "quit",
-                                     "setups", "help", "opencode", "oc",     "pi",   "grok",
-                                     "gk",    "claude", "cl",   "codex",    "cx"};
+    static const char* reserved[] = {"bar",    "start",  "send",   "sessions", "list", "open", "quit",
+                                     "setups", "help",   "opencode", "oc",      "pi",   "grok",
+                                     "gk",     "claude", "cl",      "codex",    "cx",   "goose",
+                                     "gs"};
     for (const char* r : reserved) {
         if (name == r) return true;
     }
@@ -325,7 +326,7 @@ tp::cli make_cli() {
     tp::cli cli{
         .name = "hb",
         .help = "harnessbar (hb) — agent status bar and session handoff. Bare hb renders the bar; hb <setup> starts a configured setup.",
-        .version = "0.4.0",
+        .version = "0.5.0",
         .theme = "tokyo_night",
     };
 
@@ -349,7 +350,7 @@ tp::cli make_cli() {
 
     tp::group start{.name = "start", .help = "Start harness sessions with planner/builder model shorthand.",
                     .options = start_option_defs(), .sort_key = 1};
-    for (const char* harness : {"opencode", "pi", "claude", "codex", "grok"}) {
+    for (const char* harness : {"opencode", "pi", "claude", "codex", "grok", "goose"}) {
         start.commands.push_back(make_start_command(harness));
     }
     cli.subgroups.push_back(std::move(start));
