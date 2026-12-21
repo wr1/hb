@@ -502,7 +502,7 @@ std::vector<Session> discover_opencode(const fs::path& dir, const std::set<std::
 
     if (rows.empty()) return out;
     bool tui_open = opencode_tui_open_in(dir);
-    std::string active_raw_id = (tui_open && !rows.empty()) ? rows.front().id : "";
+    std::string active_raw_id = tui_open ? rows.front().id : "";
     size_t alias_num = 1;
     for (const auto& row : rows) {
         if (excluded_external_ids.count(row.id)) continue;
@@ -511,7 +511,11 @@ std::vector<Session> discover_opencode(const fs::path& dir, const std::set<std::
         s.harness = "opencode";
         s.id = "o" + std::to_string(alias_num++);
         s.role = "p";
-        bool generating = row.busy > row.idle;
+        // busy > idle alone can be stale: when the opencode process dies
+        // mid-turn, the busy timestamp never gets its idle counterpart and the
+        // row claims "generating" forever. Only trust it while a TUI actually
+        // runs in this directory.
+        bool generating = tui_open && row.busy > row.idle;
         s.status = (generating || (!active_raw_id.empty() && row.id == active_raw_id)) ? "active" : "done";
         s.label = row.title;
         s.external_id = row.id;

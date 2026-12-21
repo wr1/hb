@@ -256,8 +256,12 @@ so no hook is needed for opencode:
 
 - top-level, unarchived sessions whose `directory` matches the current
   directory are shown, most recently updated first, as `o1`, `o2`, … (up to 9)
-- a session is **active** when it is generating (`time_busy > time_idle`) or when
-  an opencode TUI process is open in that directory; otherwise it is **done**
+- a session is **active** while an opencode process runs in that directory: the
+  most recently updated session is the one the open TUI works on, and
+  `time_busy > time_idle` counts as generating. With no opencode process
+  running, a leftover `time_busy > time_idle` is stale — the harness died
+  mid-turn without writing its idle timestamp — and counts as **done**, so dead
+  sessions drop out of the bar
 - the session title becomes the label in `hb sessions`
 - `hb o1.p …` resolves `o1` to that opencode session; the real `ses_…` id is
   recorded as `external_id` in the inbox record

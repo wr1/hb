@@ -13,6 +13,7 @@ start_api_pid=""
 cleanup() {
   [ -n "$api_pid" ] && kill "$api_pid" 2>/dev/null || true
   [ -n "$start_api_pid" ] && kill "$start_api_pid" 2>/dev/null || true
+  [ -n "${fake_tui_pid:-}" ] && kill "$fake_tui_pid" 2>/dev/null || true
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -131,10 +132,28 @@ con.executemany("INSERT INTO session_v2 VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 [(r[0], "p", r[1], "slug", r[2], r[3], r[4], r[5], r[6], r[7], r[8]) for r in rows])
 con.commit()
 PY
+# Phase 1: no opencode TUI runs. ses_new's busy > idle record is stale (the
+# harness died mid-turn and never wrote an idle timestamp), so nothing in this
+# directory may render as active.
 opencode_bar=$(HB_STATE_DIR="$tmp/empty-state" HB_OPENCODE_DB="$tmp/opencode.db" "$BIN" bar --dir "$tmp/opencode-repo" --no-color)
-echo "opencode: $opencode_bar"
+echo "opencode stale: $opencode_bar"
+[[ "$opencode_bar" == *"no sessions"* ]] ||
+  fail "stale busy record should not stay active in bar: $opencode_bar"
+
+# Phase 2: an opencode process with cwd == repo makes the newest session active.
+(
+  cd "$tmp/opencode-repo"
+  exec -a opencode sleep 60
+) &
+fake_tui_pid=$!
+sleep 0.3
+opencode_bar=$(HB_STATE_DIR="$tmp/empty-state" HB_OPENCODE_DB="$tmp/opencode.db" "$BIN" bar --dir "$tmp/opencode-repo" --no-color)
+echo "opencode live: $opencode_bar"
 [[ "$opencode_bar" == *"| no git | opencode / ● o1.p"* && "$opencode_bar" != *"✓ o2"* ]] ||
   fail "unexpected opencode discovery bar: $opencode_bar"
+kill "$fake_tui_pid" 2>/dev/null || true
+wait "$fake_tui_pid" 2>/dev/null || true
+fake_tui_pid=""
 opencode_sessions=$(cd "$tmp/opencode-repo" && HB_STATE_DIR="$tmp/empty-state" HB_OPENCODE_DB="$tmp/opencode.db" "$BIN" sessions)
 [[ "$opencode_sessions" == *"New session"* && "$opencode_sessions" == *"o1"* ]] ||
   fail "opencode sessions listing wrong: $opencode_sessions"
