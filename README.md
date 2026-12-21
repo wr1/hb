@@ -6,7 +6,7 @@ A starlight-style agent status bar and handoff CLI, in C++20 with
 ![harnessbar terminal demo: start sessions, hand off files and messages, list and quit](assets/hb-demo.gif)
 
 ```
-~/p/barness | feat/status-bar | ● 3 ↑2 ↓1 | opencode / ● o1.p / ✓ o2 | pi / ● p1 | claude / ✓ c1    hb -h
+~/p/barness | feat/status-bar | ● 3 ↑2 ↓1 | opencode / ● o1.p | pi / ● p1    hb -h
 ```
 
 - **Help hint** — `hb -h` is dimmed and flush right at the terminal width (or
@@ -17,7 +17,9 @@ A starlight-style agent status bar and handoff CLI, in C++20 with
 - **Status** — dirty count, commits ahead `↑n` / behind `↓n` (`✓ clean` when synced)
 - **Harnesses** — grouped with `|`, sessions separated with `/`
   - `●` amber: active session, with its role suffix (`o1.p` = planner of `o1`)
-  - `✓` green: done session
+  - only active sessions render: finished or quit sessions drop out of the bar
+    (herdr style — finished terminals stay hidden); `hb list` shows every
+    session with its status
 
 The bar compresses when it exceeds the available width (or `--width`) to leave
 room for the right-aligned `hb -h` hint: roles and the dirty count drop,
@@ -201,7 +203,8 @@ sessions `hb` started in pi, claude, grok, codex, or goose) is opened with
 launch it.
 
 `hb quit <name>` ends a running session through its herdr terminal and marks it
-done. `<name>` for both `open` and `quit` can be a session id (`o1` or `o1.p`),
+done; the session then drops out of the bar but stays in `hb list`. `<name>` for
+both `open` and `quit` can be a session id (`o1` or `o1.p`),
 a display name/label (`--name` or setup label), `harness/id`, or a configured
 setup name. Sessions started outside herdr (no managed terminal) report an error
 on quit and must be quit in their harness.
@@ -292,7 +295,8 @@ via `herdr-core ls --json` and `herdr-core get <t> --json`:
   session databases)
 - matches the terminal's **foreground process cwd** to the bar directory, so a
   terminal launched elsewhere with `cd` into the repo is picked up
-- `working`/`blocked`/`idle` map to active `●`; `done`/`error` map to done `✓`
+- `working`/`blocked`/`idle` map to active sessions; `done`/`error` map to
+  done sessions, which stay out of the bar and appear only in `hb sessions`
 - titles become labels in `hb sessions`; aliases skip IDs already used by
   registry/hb-started sessions, and terminals owned by a registry session are
   not duplicated
@@ -312,8 +316,8 @@ status=active
 label=planner
 ```
 
-- `status` is `active` or `done` (both active and done sessions are shown; done
-  sessions drop their role suffix)
+- `status` is `active` or `done`; the bar shows active sessions only, `hb
+  sessions` shows both
 - `role` defaults to `p`; `.p` and `.b` are always valid target roles
 - `label` is free-form and shown by `hb sessions`
 - `external_id` is optional (defaults to `id`) and identifies the session in its harness

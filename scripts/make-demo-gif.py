@@ -154,7 +154,7 @@ def add_output_with_check(text_before, highlights=(), pause=700):
 def main():
     # Scene 1: the bar itself.
     type_command("hb")
-    output(bar_line([("claude", [("c1", False, "")])]), 1400)
+    output(bar_line([("claude", [("c1", True, "")])]), 1400)
 
     # Scene 2: start two configured sessions.
     type_command("hb oc-ds41")
@@ -209,7 +209,7 @@ def main():
             [
                 ("opencode", [("o1", True, "p")]),
                 ("pi", [("p1", True, "p")]),
-                ("claude", [("c1", False, "")]),
+                ("claude", [("c1", True, "")]),
                 ("goose", [("gs1", True, "p")]),
             ]
         ),
@@ -313,13 +313,12 @@ def main():
         900,
     )
 
+    # The quit pi session (and the done claude one) drop out of the bar.
     type_command("hb")
     output(
         bar_line(
             [
                 ("opencode", [("o1", True, "p")]),
-                ("pi", [("p1", False, "")]),
-                ("claude", [("c1", False, "")]),
                 ("goose", [("gs1", True, "p")]),
             ]
         ),

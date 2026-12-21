@@ -110,6 +110,9 @@ BarData gather_bar_data(const fs::path& dir) {
     data.path = display_path(dir);
     data.git = read_git(dir);
     for (const auto& s : load_sessions(state_paths(), dir)) {
+        // The bar shows live sessions only: finished or quit sessions drop out
+        // (they stay visible in `hb sessions` / `hb list`).
+        if (s.status == "done") continue;
         if (data.groups.empty() || data.groups.back().harness != s.harness) {
             data.groups.push_back(HarnessGroup{s.harness, {}});
         }
@@ -119,19 +122,12 @@ BarData gather_bar_data(const fs::path& dir) {
 }
 
 std::string render_session(const Painter& p, const Colors& c, const Session& s, const RenderOpts& opts) {
-    bool active = s.status != "done";
     std::string out;
-    if (active) {
-        out += p.wrap("\xe2\x97\x8f", c.star);  // ●
-        out += ' ';
-        out += p.wrap(s.id, c.fg);
-        if (opts.show_roles && !s.role.empty()) {
-            out += p.wrap("." + s.role, c.muted);
-        }
-    } else {
-        out += p.wrap("\xe2\x9c\x93", c.green);  // ✓
-        out += ' ';
-        out += p.wrap(s.id, c.muted);
+    out += p.wrap("\xe2\x97\x8f", c.star);  // ●
+    out += ' ';
+    out += p.wrap(s.id, c.fg);
+    if (opts.show_roles && !s.role.empty()) {
+        out += p.wrap("." + s.role, c.muted);
     }
     return out;
 }

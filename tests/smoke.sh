@@ -79,7 +79,9 @@ echo dirty > dirty.txt
 
 out=$("$BIN" bar --dir "$tmp/repo" --no-color)
 echo "bar: $out"
-[[ "$out" == *" | feat/status-bar | ● 1 ↑2 ↓1 | opencode / ● o1.p / ✓ o2 | pi / ● p1.p | claude / ✓ c1"* ]] ||
+# done sessions (o2, c1) do not render in the bar — only active ones do
+[[ "$out" == *" | feat/status-bar | ● 1 ↑2 ↓1 | opencode / ● o1.p | pi / ● p1.p"* ]] &&
+  [[ "$out" != *"✓ o2"* && "$out" != *"claude /"* ]] ||
   fail "unexpected bar output: $out"
 
 # detached HEAD uses short hash
@@ -131,7 +133,7 @@ con.commit()
 PY
 opencode_bar=$(HB_STATE_DIR="$tmp/empty-state" HB_OPENCODE_DB="$tmp/opencode.db" "$BIN" bar --dir "$tmp/opencode-repo" --no-color)
 echo "opencode: $opencode_bar"
-[[ "$opencode_bar" == *"| no git | opencode / ● o1.p / ✓ o2"* ]] ||
+[[ "$opencode_bar" == *"| no git | opencode / ● o1.p"* && "$opencode_bar" != *"✓ o2"* ]] ||
   fail "unexpected opencode discovery bar: $opencode_bar"
 opencode_sessions=$(cd "$tmp/opencode-repo" && HB_STATE_DIR="$tmp/empty-state" HB_OPENCODE_DB="$tmp/opencode.db" "$BIN" sessions)
 [[ "$opencode_sessions" == *"New session"* && "$opencode_sessions" == *"o1"* ]] ||
@@ -168,7 +170,9 @@ PY
 goose_env=(HB_STATE_DIR="$tmp/empty-state" HB_GOOSE_DB="$tmp/goose.db" HB_OPENCODE_DB=none)
 goose_bar=$(env "${goose_env[@]}" "$BIN" bar --dir "$tmp/goose-repo" --no-color)
 echo "goose: $goose_bar"
-[[ "$goose_bar" == *"goose / ✓ gs1 / ✓ gs2"* ]] || fail "unexpected goose discovery bar: $goose_bar"
+# both discovered goose sessions are done (no goose process runs), so the bar
+# hides them entirely
+[[ "$goose_bar" == *"no sessions"* ]] || fail "goose done sessions should not render in bar: $goose_bar"
 goose_sessions=$(cd "$tmp/goose-repo" && env "${goose_env[@]}" "$BIN" sessions)
 [[ "$goose_sessions" == *"Goose fresh"* && "$goose_sessions" == *"Fallback description"* ]] ||
   fail "goose sessions listing wrong: $goose_sessions"
@@ -519,7 +523,8 @@ grep -q '"transport":"herdr-put"' "$tmp/start-state/inbox/pi-p1.jsonl" || fail "
 
 HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none "$BIN" __finish pi p1
 pi_bar_done=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none "$BIN" bar --dir "$tmp/repo" --no-color)
-[[ "$pi_bar_done" == *"| pi / ✓ p1"* ]] || fail "pi session not done in bar: $pi_bar_done"
+[[ "$pi_bar_done" != *"pi /"* && "$pi_bar_done" != *"✓ p1"* ]] ||
+  fail "finished pi session should drop out of the bar: $pi_bar_done"
 
 # --- hb list + hb quit <name>
 cd "$tmp/repo"
@@ -698,7 +703,7 @@ hd_base=(HB_STATE_DIR="$tmp/empty-state2" HB_OPENCODE_DB=none HB_OPENCODE_SERVIC
 cd "$tmp/repo"
 hd_bar=$(env "${hd_base[@]}" "$BIN" bar --dir "$tmp/repo" --no-color)
 echo "herdr bar: $hd_bar"
-[[ "$hd_bar" == *"claude / ● c1.p / ✓ c2"* && "$hd_bar" == *"grok / ● g1.p"* ]] ||
+[[ "$hd_bar" == *"claude / ● c1.p"* && "$hd_bar" == *"grok / ● g1.p"* && "$hd_bar" != *"✓ c2"* ]] ||
   fail "herdr discovery bar wrong: $hd_bar"
 [[ "$hd_bar" != *"opencode /"* && "$hd_bar" != *"c3"* && "$hd_bar" != *"g2"* ]] ||
   fail "herdr discovery included unwanted sessions: $hd_bar"
@@ -766,7 +771,8 @@ grep -q -- "OPENCODE_CONFIG_CONTENT=" "$FAKE_HERDR_LOG" || fail "opencode start 
 grep -q -- "--session ses_hb_new" "$FAKE_HERDR_LOG" || fail "opencode start missing session flag"
 grep -q -- "__finish opencode o1" "$FAKE_HERDR_LOG" || fail "opencode start missing finish"
 oc_bar=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none "$BIN" bar --dir "$tmp/repo" --no-color)
-[[ "$oc_bar" == *"opencode / ● o1.p"* && "$oc_bar" == *"pi / ✓ p1"* ]] ||
+# p1 is done by now (finished + quit earlier), so only the active o1 renders
+[[ "$oc_bar" == *"opencode / ● o1.p"* && "$oc_bar" != *"pi /"* ]] ||
   fail "opencode started session wrong in bar: $oc_bar"
 out=$(HB_STATE_DIR="$tmp/start-state" HB_OPENCODE_DB=none HB_OPENCODE_SERVICE_JSON="$tmp/start-service.json" \
       "$BIN" o1 msg "hello oc")
